@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portfolio Live Dashboard</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    :root {
+      --bg: #f3f5f9; --surface: #ffffff; --surface-2: #f8fafc;
+      --border: #e2e8f0; --border-strong: #cbd5e1;
+      --text: #0f172a; --text-2: #334155; --muted: #64748b;
+      --brand: #4f46e5; --brand-hover: #4338ca; --brand-soft: #eef2ff;
+      --brand-border: #c7d2fe; --brand-ink: #312e81;
+      --green: #15803d; --green-bg: #dcfce7;
+      --red: #b91c1c; --red-bg: #fee2e2;
+      --amber: #92400e; --amber-bg: #fef3c7;
+      --orange: #c2410c; --orange-bg: #ffedd5;
+      --blue: #1d4ed8; --blue-bg: #dbeafe;
+      --purple: #5b21b6; --purple-bg: #ede9fe;
+      --radius: 12px; --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45;
+      font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+    }
+    button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--brand); outline-offset: 2px;
+    }
+    header {
+      position: sticky; top: 0; z-index: 30; background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+      padding: 11px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff; font-weight: 800; font-size: 16px;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    header h1 { font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+    header p { font-size: 12px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .auto-select { width: auto !important; padding: 6px 9px !important; font-size: 12px !important; border-radius: 8px; }
+    .sync-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: #f0fdf4; color: var(--green); border: 1px solid #bbf7d0;
+    }
+    .sync-badge.syncing { background: #fefce8; color: #a16207; border-color: #fde68a; }
+    .sync-badge.err { background: #fef2f2; color: var(--red); border-color: #fecaca; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+    .sync-badge.syncing .dot { background: #eab308; animation: pulse 1s infinite; }
+    .sync-badge.err .dot { background: #ef4444; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+    .tabs-bar {
+      max-width: 1400px; margin: 14px auto 0; padding: 0 18px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .tabs { display: inline-flex; gap: 4px; padding: 4px; background: #e9edf4; border-radius: 12px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 8px 15px; border-radius: 9px; border: none; background: transparent;
+      color: var(--text-2); font-weight: 600; font-size: 13px; cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .tab-btn:hover:not(.active) { background: rgba(255,255,255,0.55); }
+    .tab-btn.active { background: #fff; color: var(--brand-ink); box-shadow: 0 1px 3px rgba(15,23,42,0.1); }
+    .tab-count {
+      display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px;
+      background: var(--brand-soft); color: var(--brand-ink); font-size: 11px; font-weight: 700;
+    }
+    .sub-tabs { display: inline-flex; gap: 4px; padding: 3px; background: #eef2f7; border-radius: 9px; flex-wrap: wrap; }
+    .sub-tab-btn {
+      padding: 6px 12px; border-radius: 7px; border: none; background: transparent;
+      color: var(--text-2); font-weight: 600; font-size: 12.5px; cursor: pointer;
+    }
+    .sub-tab-btn.active { background: #fff; color: var(--brand-ink); box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+    .warn-wrap { max-width: 1400px; margin: 12px auto 0; padding: 0 18px; display: flex; flex-direction: column; gap: 8px; }
+    .fatal-banner { background: #fef2f2; border: 1px solid #f87171; border-radius: var(--radius); padding: 14px 16px; color: #7f1d1d; font-size: 13.5px; }
+    .fatal-banner b { display: block; font-size: 14.5px; margin-bottom: 4px; }
+    details.warn-banner { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; color: #78350f; }
+    details.warn-banner summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    details.warn-banner summary::-webkit-details-marker { display: none; }
+    details.warn-banner summary::after { content: 'Show details ▾'; font-size: 11.5px; font-weight: 600; opacity: 0.85; }
+    details.warn-banner[open] summary::after { content: 'Hide ▴'; }
+    details.warn-banner ul { margin: 8px 0 2px 18px; display: flex; flex-direction: column; gap: 3px; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 14px 18px 40px; display: flex; flex-direction: column; gap: 14px; }
+    .hidden { display: none !important; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+    .card h2 { font-size: 15px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.01em; }
+    .step-hint { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); margin-bottom: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 11px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .divider { height: 1px; background: var(--border); margin: 14px 0 12px; }
+    label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    label.inline-check { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 0; text-transform: none; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; letter-spacing: 0; }
+    label.inline-check input { width: 15px; height: 15px; accent-color: var(--brand); cursor: pointer; }
+    select, input[type="text"], input[type="number"], input[type="date"] {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+      font-size: 13px; color: var(--text); background: #fff; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    select:hover, input:hover { border-color: #94a3b8; }
+    select:disabled, input:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+    .preset-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+    .preset-btn { padding: 3px 9px; font-size: 11.5px; font-weight: 600; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); cursor: pointer; }
+    .preset-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand-ink); }
+    .preset-btn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    button { padding: 7.5px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--border-strong); background: #fff; color: var(--text-2); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+    button:hover:not(:disabled) { background: #f1f5f9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+    button.primary:hover:not(:disabled) { background: var(--brand-hover); }
+    button.about-btn { background: var(--brand-soft); color: var(--brand-ink); border-color: var(--brand-border); }
+    button.about-btn:hover { background: #e0e7ff; }
+    button.sm { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
+    button.ghost { border-color: transparent; background: transparent; color: var(--brand); padding: 4px 8px; }
+    button.ghost:hover { background: var(--brand-soft); }
+    .active-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .active-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--brand-soft); color: var(--brand-ink); border: 1px solid var(--brand-border); }
+    .active-chip button { border: none; background: transparent; color: var(--brand-ink); padding: 0 2px; font-size: 13px; line-height: 1; font-weight: 700; }
+    .active-chip button:hover { background: transparent; color: var(--red); }
+    .ms-wrap { position: relative; }
+    .ms-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: #fff; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
+    .ms-btn:hover { background: var(--surface-2); border-color: #94a3b8; }
+    .ms-btn.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+    .ms-btn-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .ms-caret { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .ms-panel { position: absolute; top: calc(100% + 5px); left: 0; z-index: 60; width: 270px; max-width: 88vw; background: #fff; border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .ms-panel.align-right { left: auto; right: 0; }
+    .ms-search { padding: 6px 9px !important; font-size: 12.5px !important; }
+    .ms-tools { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 2px 5px; border-bottom: 1px solid var(--border); }
+    .ms-link-group { display: flex; gap: 6px; }
+    .ms-link { border: none; background: transparent; padding: 2px 5px; font-size: 12px; font-weight: 600; color: var(--brand); cursor: pointer; }
+    .ms-link:hover { background: var(--brand-soft); border-radius: 4px; }
+    .ms-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+    label.ms-item { display: flex; align-items: center; gap: 8px; margin-bottom: 0; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; font-weight: 500; color: var(--text-2); text-transform: none; letter-spacing: 0; }
+    label.ms-item:hover { background: #f1f5f9; }
+    label.ms-item input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--brand); flex-shrink: 0; cursor: pointer; }
+    .ms-item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ms-item-count { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .ms-empty { padding: 12px 8px; font-size: 12px; color: var(--muted); text-align: center; }
+    .ms-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .ms-footer button { padding: 5px 12px; font-size: 12px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 11px; }
+    .kpi-card { border-left: 3px solid var(--border); }
+    .kpi-card.accent { border-left-color: var(--brand); }
+    .kpi-card.good { border-left-color: #22c55e; }
+    .kpi-card.bad { border-left-color: #ef4444; }
+    .kpi-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-value { font-size: 21px; font-weight: 700; margin-top: 4px; color: var(--text); letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .health-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--border); font-size: 12.5px; }
+    .health-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; font-weight: 600; font-size: 12px; border: 1px solid transparent; cursor: pointer; background: var(--surface-2); color: var(--text-2); }
+    .health-chip.warn { background: #fffbeb; border-color: #fcd34d; color: var(--amber); }
+    .health-chip.danger { background: #fef2f2; border-color: #fecaca; color: var(--red); }
+    .health-chip.ok { background: #f0fdf4; border-color: #bbf7d0; color: var(--green); cursor: default; }
+    .health-chip.selected { outline: 2px solid var(--brand); outline-offset: 1px; }
+    .charts-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 122px 1fr 78px; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+    .bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+    .bar-track { height: 9px; background: #e8ecf3; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #4f46e5, #818cf8); border-radius: 999px; transition: width 0.25s ease; }
+    .bar-val { text-align: right; font-weight: 600; color: var(--text-2); }
+    .table-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 11px; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; max-height: 510px; overflow-y: auto; border: 1px solid var(--border); border-radius: 9px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; white-space: nowrap; }
+    th { position: sticky; top: 0; z-index: 3; background: var(--surface-2); color: #475569; font-weight: 700; text-align: left; padding: 10px 11px; border-bottom: 1px solid var(--border); }
+    th.num, td.num { text-align: right; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { background: var(--brand-soft); color: var(--brand-ink); }
+    th .sort-ind { font-size: 10px; margin-left: 3px; color: var(--brand); }
+    td { padding: 8px 11px; border-bottom: 1px solid #f1f5f9; background: #fff; }
+    tr:hover td { background: #f8fafc; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover td { background: #eef2ff; }
+    table.sticky-first th:first-child, table.sticky-first td:first-child { position: sticky; left: 0; z-index: 2; box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08); }
+    table.sticky-first th:first-child { z-index: 4; }
+    .sym-link { border: none; background: var(--brand-soft); color: var(--brand-ink); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .sym-link:hover { background: var(--brand); color: #fff; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill.pos { background: var(--green-bg); color: var(--green); }
+    .pill.neg { background: var(--red-bg); color: var(--red); }
+    .pill.buy { background: var(--blue-bg); color: var(--blue); }
+    .pill.sell { background: var(--orange-bg); color: var(--orange); }
+    .pill.hold { background: #f1f5f9; color: #475569; }
+    .pill.warn { background: var(--amber-bg); color: var(--amber); }
+    .pill.purple { background: var(--purple-bg); color: var(--purple); }
+    .pill.stale { background: var(--amber-bg); color: var(--amber); font-size: 10px; margin-left: 5px; }
+    .callout { padding: 12px 14px; border-radius: 10px; background: var(--brand-soft); border: 1px solid var(--brand-border); font-size: 13px; color: #1e1b4b; }
+    .callout.warn { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
+    .callout.amber { background: #fffbeb; border-color: #fcd34d; color: #78350f; }
+    details.card { padding: 0; overflow: hidden; }
+    details.card summary { padding: 14px 16px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; font-size: 14.5px; color: var(--text); background: #fff; }
+    details.card summary::-webkit-details-marker { display: none; }
+    details.card summary:hover { background: var(--surface-2); }
+    .sum-right { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
+    details.card .card-inner { padding: 0 16px 16px; }
+    .onboard-card { text-align: center; padding: 28px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .onboard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 780px; text-align: left; }
+    .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12.5px; color: #475569; gap: 10px; flex-wrap: wrap; }
+    .page-controls { display: inline-flex; align-items: center; gap: 8px; }
+    .muted { font-size: 12px; color: var(--muted); }
+    .loading-state { padding: 34px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
+    .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 200; display: flex; flex-direction: column; gap: 8px; max-width: 360px; pointer-events: none; }
+    .toast { pointer-events: auto; padding: 11px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; background: #0f172a; color: #fff; box-shadow: 0 12px 28px rgba(15,23,42,0.28); display: flex; align-items: center; gap: 8px; animation: slideIn 0.2s ease-out; }
+    .toast.success { background: #14532d; } .toast.warn { background: #78350f; } .toast.error { background: #7f1d1d; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 120; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: #fff; border-radius: 16px; width: 100%; max-width: 780px; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border); box-shadow: 0 24px 50px rgba(15, 23, 42, 0.25); }
+    .modal-header { position: sticky; top: 0; z-index: 5; background: #fff; padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .modal-header h2 { font-size: 18px; font-weight: 700; margin: 0; }
+    .modal-header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .close-btn { width: 34px; height: 34px; padding: 0; border-radius: 999px; font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: var(--surface-2); color: #475569; }
+    .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: var(--text-2); }
+    .guide-section h3 { font-size: 14.5px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .step-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .step-num { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 999px; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    .step-card b { display: block; color: var(--text); margin-bottom: 4px; font-size: 13px; }
+    .step-card p { font-size: 12.5px; color: #475569; }
+    .guide-list { display: flex; flex-direction: column; gap: 8px; }
+    .guide-item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+    .guide-item b { color: var(--text); }
+    .badge-legend { display: flex; flex-wrap: wrap; gap: 7px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; font-size: 12px; }
+    .safe-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: #14532d; }
+    .modal-footer { position: sticky; bottom: 0; background: var(--surface-2); border-top: 1px solid var(--border); padding: 12px 20px; display: flex; justify-content: flex-end; }
+    @media (max-width: 960px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 680px) { .grid-3, .grid-4, .onboard-steps { grid-template-columns: 1fr; } header { padding: 10px 14px; } .tabs-bar, .warn-wrap, .container { padding-left: 12px; padding-right: 12px; } }
+    @media print { header .header-right, .tabs-bar, .sub-tabs, .actions, .pagination, .modal-backdrop, .toast-stack, #warningsBanner { display: none !important; } body { background: #fff; } .card { box-shadow: none; border-color: #cbd5e1; break-inside: avoid; } .table-wrap { max-height: none !important; overflow: visible !important; } table.sticky-first th:first-child, table.sticky-first td:first-child { position: static; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">P</div>
+      <div>
+        <h1>Portfolio Live Dashboard</h1>
+        <p id="headerSubtitle">Connecting to Excel...</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <select id="autoRefresh" class="auto-select" title="Auto-refresh interval">
+        <option value="0">Auto: Off</option>
+        <option value="60000">Auto: 1m</option>
+        <option value="300000">Auto: 5m</option>
+      </select>
+      <button id="btnPrint" type="button" title="Print or save PDF">Print</button>
+      <button id="btnAbout" class="about-btn" type="button" aria-haspopup="dialog" aria-controls="aboutModal">? Help</button>
+      <button id="btnRefresh" class="primary" type="button">Refresh</button>
+      <div id="syncBadge" class="sync-badge syncing"><span class="dot"></span><span id="syncText">Syncing</span></div>
+    </div>
+  </header>
+
+  <div class="tabs-bar">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" role="tab" data-tab="overview">Overview</button>
+      <button class="tab-btn" role="tab" data-tab="rebalance">Buy / Sell Planner</button>
+      <button class="tab-btn" role="tab" data-tab="changes">Daily Changes <span id="changeCountBadge" class="tab-count hidden">0</span></button>
+    </div>
+    <span class="muted" id="quickTip">Tip: Click any stock symbol to open it in the Buy / Sell Planner</span>
+  </div>
+
+  <div id="formatErrorBanner" class="warn-wrap hidden">
+    <div class="fatal-banner"><b>Unable to load sheet data</b><span id="formatErrorText"></span></div>
+  </div>
+
+  <div id="warningsBanner" class="warn-wrap hidden">
+    <details class="warn-banner"><summary id="warningsSummary"></summary><ul id="warningsList"></ul></details>
+  </div>
+
+  <!-- TAB 1: OVERVIEW -->
+  <div id="tab-overview" class="container">
+    <div class="card">
+      <div class="grid-4">
+        <div><label>Portfolio Manager</label><div id="msManager"></div></div>
+        <div><label>Client</label><div id="msClient"></div></div>
+        <div><label>Sector</label><div id="msSector"></div></div>
+        <div><label>City</label><div id="msCity"></div></div>
+        <div><label>Risk Profile</label><div id="msRisk"></div></div>
+        <div><label for="fSearch">Search (press /)</label><input id="fSearch" type="text" placeholder="Company, symbol, client..." /></div>
+        <div><label for="fStart">Buy Date From</label><input id="fStart" type="date" /></div>
+        <div><label for="fEnd">Buy Date To</label><input id="fEnd" type="date" /></div>
+      </div>
+      <div id="activeFilterChips" class="active-chips hidden"></div>
+      <div class="actions">
+        <button id="btnReset" type="button">Reset filters</button>
+        <button id="btnExportOverview" type="button">Export Holdings CSV</button>
+        <span class="muted">Click any dropdown to tick 1 or more options (like Excel).</span>
+      </div>
+    </div>
+
+    <div id="healthStrip" class="health-strip hidden"></div>
+
+    <div class="kpi-grid">
+      <div class="card kpi-card accent"><div class="kpi-label">Total Invested</div><div id="kpiInvested" class="kpi-value">₹0</div><div class="kpi-sub">Filtered cost basis</div></div>
+      <div class="card kpi-card accent"><div class="kpi-label">Market Value</div><div id="kpiValue" class="kpi-value">₹0</div><div class="kpi-sub">Filtered current value</div></div>
+      <div id="kpiPnlCard" class="card kpi-card"><div class="kpi-label">Net Unrealized P&amp;L</div><div id="kpiPnl" class="kpi-value">₹0</div><div id="kpiReturn" class="kpi-sub">0.00% overall return</div></div>
+      <div class="card kpi-card"><div class="kpi-label">Available Cash</div><div id="kpiCash" class="kpi-value">₹0</div><div id="kpiClients" class="kpi-sub">0 clients</div></div>
+      <div class="card kpi-card"><div class="kpi-label">Holdings Shown</div><div id="kpiCount" class="kpi-value">0</div><div id="kpiSplit" class="kpi-sub">0 gain / 0 loss</div></div>
+      <div class="card kpi-card"><div class="kpi-label">Last Sync</div><div id="kpiSync" class="kpi-value" style="font-size:15px">—</div><div id="kpiSource" class="kpi-sub">0 rows</div></div>
+    </div>
+
+    <div class="charts-header">
+      <span class="muted"><b>Portfolio Breakdown</b> — switch between ₹ value and number of holdings</span>
+      <div class="sub-tabs">
+        <button type="button" class="sub-tab-btn active" data-chartmode="value">Value (₹)</button>
+        <button type="button" class="sub-tab-btn" data-chartmode="count">Count</button>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card"><h2 id="chartManagerTitle">By Manager</h2><div id="chartManager"></div></div>
+      <div class="card"><h2 id="chartSectorTitle">By Sector</h2><div id="chartSector"></div></div>
+      <div class="card"><h2 id="chartCityTitle">By City</h2><div id="chartCity"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="table-header">
+        <div><h2 id="overviewTableTitle" style="margin-bottom:2px">Holding Details</h2><span id="tableCount" class="muted">Loading...</span></div>
+        <div class="sub-tabs">
+          <button type="button" class="sub-tab-btn active" data-ovview="holdings">Holdings Table</button>
+          <button type="button" class="sub-tab-btn" data-ovview="clients">Client Summary</button>
+        </div>
+      </div>
+
+      <div id="ovHoldingsWrap">
+        <div class="table-wrap">
+          <table id="ovHoldingsTable" class="sticky-first">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="clientCode">Client Code<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="clientName">Client Name<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="manager">Manager<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="city">City<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="company">Company<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="symbol">Symbol<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="sector">Sector<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="shares">Shares<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="buyDate">Buy Date<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="avgBuyPrice">Avg Buy (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="invested">Invested (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="currentPrice">Curr Price (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="marketValue">Market Value (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="pnl">Net P&amp;L (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="returnPct">Return (%)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-sort="weightPct">Weight (%)<span class="sort-ind"></span></th>
+                <th class="sortable" data-sort="broker">Broker<span class="sort-ind"></span></th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"><tr><td colspan="17" class="loading-state">Loading your Excel Sheet1 data...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <div class="page-controls">
+            <span class="muted">Rows per page:</span>
+            <select id="pageSizeSel" class="auto-select">
+              <option value="25">25</option><option value="50" selected>50</option>
+              <option value="100">100</option><option value="99999">All</option>
+            </select>
+          </div>
+          <div class="page-controls">
+            <button id="btnPrev" type="button">Previous</button>
+            <span id="pageInfo">Page 1 of 1</span>
+            <button id="btnNext" type="button">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ovClientsWrap" class="hidden">
+        <p class="muted" style="margin-bottom:8px">Click a row to filter into that client's holdings, or click <b>Plan &rarr;</b> to jump to the Buy / Sell Planner.</p>
+        <div class="table-wrap">
+          <table id="ovClientsTable" class="sticky-first">
+            <thead>
+              <tr>
+                <th class="sortable" data-csort="code">Client Code<span class="sort-ind"></span></th>
+                <th class="sortable" data-csort="name">Client Name<span class="sort-ind"></span></th>
+                <th class="sortable" data-csort="manager">Manager<span class="sort-ind"></span></th>
+                <th class="sortable" data-csort="city">City<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="holdingsCount">Stocks<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="invested">Invested (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="marketValue">Market Value (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="cash">Cash (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="netWorth">Net Worth (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="cashPct">Cash %<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="pnl">Net P&amp;L (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-csort="returnPct">Return (%)<span class="sort-ind"></span></th>
+                <th>Top Holding</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="clientSummaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: PLANNER -->
+  <div id="tab-rebalance" class="container hidden">
+    <div class="sub-tabs" style="align-self:flex-start">
+      <button type="button" class="sub-tab-btn active" data-subtab="target">Target % Rebalancer</button>
+      <button type="button" class="sub-tab-btn" data-subtab="bulk">Bulk Buy / Sell Splitter</button>
+    </div>
+
+    <div id="subpanel-target" style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <div class="step-hint">Step 1 — Pick stock, target %, and clients</div>
+        <div class="grid-3">
+          <div><label for="rbSymbol">Stock (NSE Symbol)</label><select id="rbSymbol"></select></div>
+          <div>
+            <label for="rbTarget">Target Weight (%)</label>
+            <input id="rbTarget" type="number" step="0.1" min="0" max="99.9" value="10" />
+            <div class="preset-row" id="rbPresets">
+              <button type="button" class="preset-btn" data-pct="5">5%</button>
+              <button type="button" class="preset-btn" data-pct="6">6%</button>
+              <button type="button" class="preset-btn" data-pct="8">8%</button>
+              <button type="button" class="preset-btn active" data-pct="10">10%</button>
+              <button type="button" class="preset-btn" data-pct="12">12%</button>
+              <button type="button" class="preset-btn" data-pct="15">15%</button>
+            </div>
+          </div>
+          <div><label>Clients (Multi-select)</label><div id="msRbClient"></div></div>
+        </div>
+        <div class="divider"></div>
+        <div class="step-hint">Step 2 — Optional settings</div>
+        <div class="grid">
+          <div><label for="rbBasis">Weight Basis</label><select id="rbBasis"><option value="market">Market Value (% of Equity)</option><option value="invested">Invested Capital (% of Invested)</option><option value="total">Total Fund (% of Equity + Cash)</option></select></div>
+          <div><label for="rbRound">Share Rounding</label><select id="rbRound"><option value="floor">Floor (stay &le; target)</option><option value="nearest">Nearest whole share</option><option value="ceil">Ceil (reach &ge; target)</option></select></div>
+          <div><label for="rbPrice">Price Override (₹, optional)</label><input id="rbPrice" type="number" step="0.05" min="0" placeholder="Auto from sheet" /></div>
+          <div><label for="rbFee">Brokerage / Charges (%)</label><input id="rbFee" type="number" step="0.01" min="0" value="0" /></div>
+          <div><label for="rbAction">Show Actions</label><select id="rbAction"><option value="">All actions</option><option value="BUY">BUY only</option><option value="SELL">SELL only</option><option value="SHORT">Insufficient Cash only</option></select></div>
+        </div>
+        <div class="actions">
+          <button id="btnExportRb" class="primary" type="button">Export Plan CSV</button>
+          <button id="btnResetRb" type="button">Reset Planner</button>
+          <span id="rbRefPrice" class="muted"></span>
+        </div>
+      </div>
+
+      <div id="rbError" class="callout warn hidden"></div>
+      <div id="rbHighlight" class="callout hidden"></div>
+
+      <div class="kpi-grid">
+        <div class="card kpi-card"><div class="kpi-label">Clients to BUY</div><div id="rbBuyCount" class="kpi-value">0</div><div id="rbBuyAmt" class="kpi-sub">₹0 required</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Clients to SELL</div><div id="rbSellCount" class="kpi-value">0</div><div id="rbSellAmt" class="kpi-sub">₹0 freed</div></div>
+        <div class="card kpi-card accent"><div class="kpi-label">Total Shares to Buy</div><div id="rbBuyShares" class="kpi-value">0</div><div class="kpi-sub">Across shown clients</div></div>
+        <div id="rbShortCard" class="card kpi-card"><div class="kpi-label">Cash Shortfalls</div><div id="rbShortCount" class="kpi-value">0</div><div class="kpi-sub">Clients lacking cash</div></div>
+      </div>
+
+      <div class="card">
+        <div class="table-header">
+          <div><h2 style="margin-bottom:2px">Client-by-Client Buy / Sell Plan</h2><span id="rbTableCount" class="muted">0 clients</span></div>
+          <span class="muted">Click column headers to sort</span>
+        </div>
+        <div class="table-wrap">
+          <table id="rbTable" class="sticky-first">
+            <thead>
+              <tr>
+                <th class="sortable" data-rbsort="code">Client Code<span class="sort-ind"></span></th>
+                <th class="sortable" data-rbsort="name">Client Name<span class="sort-ind"></span></th>
+                <th class="sortable" data-rbsort="manager">Manager<span class="sort-ind"></span></th>
+                <th class="sortable" data-rbsort="status">Action<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="curShares">Shares Held<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="execPrice">Exec Price (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="curHolding">Current (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="baseTotal">Base Total (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="curPct">Curr %<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="gapPct">Gap %<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="exactDeltaAmt">Exact Target Δ (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="sharesDelta">Shares Δ<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="orderVal">Order Value (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="estCharges">Charges (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="newPct">New %<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="cash">Cash (₹)<span class="sort-ind"></span></th>
+                <th class="sortable num" data-rbsort="cashAfter">Cash After (₹)<span class="sort-ind"></span></th>
+                <th>Cash Status</th>
+              </tr>
+            </thead>
+            <tbody id="rbTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="subpanel-bulk" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <h2>Bulk Buy / Sell Splitter (With Cash &amp; Max-% Caps)</h2>
+        <p class="muted" style="margin-bottom:12px">Split one big order across multiple clients — equally or proportionally — while respecting every client's cash balance and max-% cap.</p>
+        <div class="grid">
+          <div><label for="bkAction">Order Type</label><select id="bkAction"><option value="BUY">BULK BUY</option><option value="SELL">BULK SELL</option></select></div>
+          <div><label for="bkSymbol">Stock (NSE Symbol)</label><select id="bkSymbol"></select></div>
+          <div><label for="bkMode">Input Unit</label><select id="bkMode"><option value="SHARES">Shares (Nos.)</option><option value="AMOUNT">Amount (₹)</option></select></div>
+          <div><label id="bkQtyLabel" for="bkQty">Total Shares to Buy</label><input id="bkQty" type="number" step="1" min="1" value="100" /></div>
+          <div><label for="bkSplit">Split Method</label><select id="bkSplit"><option value="EQUAL">Equal across clients</option><option value="PROPORTIONAL">Proportional (AUM / Shares)</option></select></div>
+          <div><label for="bkMaxPct">Max % Cap After Buy</label><input id="bkMaxPct" type="number" step="0.5" min="0" max="99.9" value="10" /></div>
+          <div><label for="bkPrice">Price Override (₹, optional)</label><input id="bkPrice" type="number" step="0.05" min="0" placeholder="Auto from sheet" /></div>
+          <div><label for="bkFee">Brokerage / Charges (%)</label><input id="bkFee" type="number" step="0.01" min="0" value="0" /></div>
+          <div><label>Clients (Multi-select)</label><div id="msBkClient"></div></div>
+        </div>
+        <div class="actions">
+          <button id="btnRunBulk" class="primary" type="button">Calculate Split Plan</button>
+          <button id="btnExportBulk" type="button" disabled>Export Bulk CSV</button>
+          <label class="inline-check"><input type="checkbox" id="bkRedist" /> Auto-redistribute leftover shares</label>
+          <span id="bkMeta" class="muted"></span>
+        </div>
+      </div>
+
+      <div id="bkError" class="callout warn hidden"></div>
+      <div id="bkStaleHint" class="callout amber hidden">Inputs changed — click <b>Calculate Split Plan</b> to update the table below.</div>
+      <div id="bkSummaryBox" class="callout hidden"></div>
+
+      <div class="kpi-grid">
+        <div class="card kpi-card"><div class="kpi-label" id="bkKpi1Label">Requested Amount</div><div id="bkKpi1" class="kpi-value">₹0</div><div class="kpi-sub" id="bkKpi1Sub">—</div></div>
+        <div class="card kpi-card accent"><div class="kpi-label" id="bkKpi2Label">Allocated Amount</div><div id="bkKpi2" class="kpi-value">₹0</div><div class="kpi-sub" id="bkKpi2Sub">0 shares</div></div>
+        <div class="card kpi-card"><div class="kpi-label" id="bkKpi3Label">Unallocated Leftover</div><div id="bkKpi3" class="kpi-value">₹0</div><div class="kpi-sub" id="bkKpi3Sub">Due to caps/rounding</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Clients Capped</div><div id="bkKpi4" class="kpi-value">0</div><div class="kpi-sub" id="bkKpi4Sub">Cash, Limit, or Holdings</div></div>
+      </div>
+
+      <div class="card">
+        <div class="table-header">
+          <div><h2 style="margin-bottom:2px">Bulk Split Breakdown</h2><span id="bkTableCount" class="muted">Click "Calculate Split Plan" to run</span></div>
+        </div>
+        <div class="table-wrap">
+          <table class="sticky-first">
+            <thead>
+              <tr>
+                <th>Client Code</th><th>Client Name</th><th>Manager</th><th>Status</th>
+                <th class="num">Curr Shares</th><th class="num">Desired</th><th class="num">Final Shares</th>
+                <th class="num">Order Value (₹)</th><th class="num">Charges (₹)</th>
+                <th class="num">New Shares</th><th class="num">New %</th>
+                <th class="num">Cash Before (₹)</th><th class="num">Cash After (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="bkTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: DAILY CHANGES -->
+  <div id="tab-changes" class="container hidden">
+    <div id="chOnboarding" class="card onboard-card hidden">
+      <div style="font-size:32px">📊</div>
+      <h2 style="font-size:18px;margin:0">Start Tracking Daily Changes</h2>
+      <p class="muted" style="max-width:560px;font-size:13.5px">Save today's sheet as your starting baseline. Whenever you paste a new Excel sheet tomorrow, this tab will automatically show every Buy, Sell, Split, Price Move, and Cash change.</p>
+      <div class="onboard-steps">
+        <div class="step-card"><span class="step-num">1</span><b>Save Baseline Now</b><p>Stores a safe copy in the <code>Previous_Snapshot</code> tab.</p></div>
+        <div class="step-card"><span class="step-num">2</span><b>Paste New Excel Tomorrow</b><p>Replace rows in <code>Sheet1</code> and click <b>Refresh</b>.</p></div>
+        <div class="step-card"><span class="step-num">3</span><b>Review Every Diff</b><p>See exact trades, price swings &ge;2%, and client net-worth changes.</p></div>
+      </div>
+      <button id="btnSaveSnapOnboard" class="primary" type="button" style="padding:10px 20px;font-size:14px">Save Today as Baseline</button>
+    </div>
+
+    <div id="chActiveView" style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <div class="table-header" style="margin-bottom:4px">
+          <div><h2 style="margin-bottom:2px">Today vs. Previous Day Snapshot</h2><span id="snapInfo" class="muted"></span></div>
+          <div class="actions" style="margin-top:0">
+            <button id="btnSaveSnap" class="primary" type="button">Save Today as Baseline</button>
+            <button id="btnExportDiff" type="button">Export Changes CSV</button>
+          </div>
+        </div>
+        <p class="muted">Saving archives detected changes permanently into <code>Change_Log</code> before updating <code>Previous_Snapshot</code>.</p>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="card kpi-card"><div class="kpi-label">Trades Detected</div><div id="chTradeCount" class="kpi-value">0</div><div class="kpi-sub">Buy / Sell events</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Adjustments</div><div id="chAdjCount" class="kpi-value">0</div><div class="kpi-sub">Splits, Bonus &amp; Cost edits</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Price Movers (&ge;2%)</div><div id="chMoveCount" class="kpi-value">0</div><div class="kpi-sub">Existing holdings</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Cash Events</div><div id="chCashCount" class="kpi-value">0</div><div class="kpi-sub">Clients with cash change</div></div>
+        <div id="chNetWorthCard" class="card kpi-card"><div class="kpi-label">Total Net Worth &Delta;</div><div id="chNetWorthDelta" class="kpi-value">₹0</div><div id="chNetWorthSub" class="kpi-sub">Equity + Cash vs baseline</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Trade Log (New Buy / Buy More / Sell)</h2>
+        <div class="table-wrap">
+          <table class="sticky-first">
+            <thead>
+              <tr>
+                <th>Action</th><th>Client Code</th><th>Client Name</th><th>Manager</th>
+                <th>Company</th><th>Symbol</th><th class="num">Prev Shares</th><th class="num">New Shares</th>
+                <th class="num">Qty Δ</th><th class="num">Price (₹)</th><th class="num">Est. Value (₹)</th>
+                <th class="num">Invested Δ (₹)</th><th class="num">MV Δ (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="chHoldingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details id="detAdj" class="card"><summary>Splits, Bonus &amp; Cost Adjustments <span class="sum-right"><span id="adjBadge" class="pill hold">0</span><span>▾</span></span></summary><div class="card-inner"><div class="table-wrap"><table class="sticky-first"><thead><tr><th>Action</th><th>Client Code</th><th>Client Name</th><th>Manager</th><th>Company</th><th>Symbol</th><th class="num">Prev Shares</th><th class="num">New Shares</th><th class="num">Qty Δ</th><th class="num">Invested Δ (₹)</th><th class="num">MV Δ (₹)</th></tr></thead><tbody id="chAdjBody"></tbody></table></div></div></details>
+
+      <details id="detMoves" class="card"><summary>Notable Price Moves (&ge; 2% Since Baseline) <span class="sum-right"><span id="movesBadge" class="pill hold">0</span><span>▾</span></span></summary><div class="card-inner"><div class="table-wrap"><table class="sticky-first"><thead><tr><th>Move</th><th>Client Code</th><th>Client Name</th><th>Company</th><th>Symbol</th><th class="num">Prev Price (₹)</th><th class="num">New Price (₹)</th><th class="num">Price Δ (₹)</th><th class="num">Change (%)</th><th class="num">Pure Price Impact (₹)</th></tr></thead><tbody id="chMovesBody"></tbody></table></div></div></details>
+
+      <details id="detClientDeltas" class="card"><summary>Client Portfolio Deltas <span class="sum-right"><span id="deltasBadge" class="pill hold">0</span><span>▾</span></span></summary><div class="card-inner"><div class="table-wrap"><table class="sticky-first"><thead><tr><th>Status</th><th>Client Code</th><th>Client Name</th><th class="num">Invested Δ (₹)</th><th class="num">Market Value Δ (₹)</th><th class="num">Cash Δ (₹)</th><th class="num">Net Worth Δ (₹)</th></tr></thead><tbody id="chClientDeltasBody"></tbody></table></div></div></details>
+
+      <details id="detCash" class="card"><summary>Client Cash Changes <span class="sum-right"><span id="cashBadge" class="pill hold">0</span><span>▾</span></span></summary><div class="card-inner"><div class="table-wrap"><table class="sticky-first"><thead><tr><th>Status</th><th>Client Code</th><th>Client Name</th><th>Manager</th><th class="num">Prev Cash (₹)</th><th class="num">New Cash (₹)</th><th class="num">Cash Δ (₹)</th></tr></thead><tbody id="chCashBody"></tbody></table></div></div></details>
+    </div>
+
+    <details id="detLog" class="card">
+      <summary>Archived History (<code>Change_Log</code>) <span class="sum-right"><span id="logBadge" class="muted">Click to load</span><span>▾</span></span></summary>
+      <div class="card-inner">
+        <div class="table-header" style="margin-bottom:8px">
+          <span id="logInfo" class="muted">Shows the last 100 saved changes from your permanent Change_Log tab.</span>
+          <button id="btnLoadLog" type="button" class="sm">Load History</button>
+        </div>
+        <div class="table-wrap hidden" id="logTableWrap">
+          <table class="sticky-first">
+            <thead><tr><th>Timestamp</th><th>Category</th><th>Action</th><th>Client Code</th><th>Client Name</th><th>Symbol</th><th>Company</th><th class="num">Prev</th><th class="num">New</th><th class="num">Delta</th><th class="num">Est. Impact (₹)</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <div id="aboutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div><h2 id="aboutTitle">Easy Beginner Guide</h2><p>How to use this dashboard in 1 minute — no coding required.</p></div>
+        <button id="btnCloseAbout" class="close-btn" type="button" aria-label="Close guide">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-section">
+          <h3>Your 3-Step Daily Routine</h3>
+          <div class="grid-3">
+            <div class="step-card"><span class="step-num">1</span><b>Paste Today's Excel</b><p>Open tab <b>Sheet1</b>, clear old data, and paste your new Excel <b>anywhere</b> — extra or reordered columns work automatically.</p></div>
+            <div class="step-card"><span class="step-num">2</span><b>Click "Refresh"</b><p>Wait until the green dot says <b>Live sync</b>. Or turn on <b>Auto: 1m / 5m</b> for hands-free updates.</p></div>
+            <div class="step-card"><span class="step-num">3</span><b>Plan, Export &amp; Save</b><p>Check alerts, calculate Buy/Sell or Bulk orders, export CSVs, and click <b>Save Today as Baseline</b> for tomorrow's diff.</p></div>
+          </div>
+        </div>
+        <div class="safe-box"><b>Safe &amp; Read-Only:</b> Browsing, filtering, and planners <b>never change</b> your <code>Sheet1</code>. Only <b>Save Today as Baseline</b> updates <code>Previous_Snapshot</code> and appends to <code>Change_Log</code>.</div>
+      </div>
+      <div class="modal-footer"><button id="btnGotIt" class="primary" type="button">Got it, let's start</button></div>
+    </div>
+  </div>
+
+  <script>
+    const CONCENTRATION_ALERT_PCT = 0.15;
+    const DRAWDOWN_ALERT_PCT = -0.08;
+    let pageSize = 50, allRows = [], allClients = [], filteredRows = [], currentClientSummaries = [];
+    let currentRbRows = [], currentBulkResult = null;
+    let currentChanges = { holdings: [], adjustments: [], cash: [], priceMoves: [], clientDeltas: [], summary: {} };
+    let currentSnapshotMeta = null, currentPage = 1, chartMode = 'value', overviewView = 'holdings';
+    let holdingSort = { key: '', dir: 1 }, clientSort = { key: 'netWorth', dir: -1 }, rbSort = { key: '', dir: 1 };
+    let healthFilter = '', autoRefreshTimer = null;
+    const allMultiFilters = [];
+    let previousSnapshotRaw = null;
+
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const fmtINR = n => (Number(n||0) < 0 ? '-₹' : '₹') + Math.abs(Number(n||0)).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const fmtCompactINR = n => {
+      const a = Math.abs(Number(n||0)), sign = Number(n||0) < 0 ? '-₹' : '₹';
+      if (a >= 1e7) return sign + (a/1e7).toFixed(2) + 'Cr';
+      if (a >= 1e5) return sign + (a/1e5).toFixed(2) + 'L';
+      if (a >= 1e3) return sign + (a/1e3).toFixed(1) + 'K';
+      return sign + a.toFixed(0);
+    };
+    const fmtSignedINR = n => (Number(n||0) > 0 ? '+' : '') + fmtINR(n);
+    const fmtPct = n => (Number(n||0)*100).toFixed(2) + '%';
+    const fmtQty = n => Number(n||0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const parseNum = v => {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      const s = String(v == null ? '' : v).replace(/[₹,\s]/g, '');
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    };
+
+    function showToast(msg, type) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast ' + (type || '');
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3400);
+    }
+    function setSyncState(mode, customText) {
+      const badge = document.getElementById('syncBadge');
+      badge.classList.remove('syncing', 'err');
+      if (mode === 'syncing') badge.classList.add('syncing');
+      if (mode === 'err') badge.classList.add('err');
+      document.getElementById('syncText').textContent = customText || (mode === 'syncing' ? 'Syncing' : 'Live sync');
+    }
+    function renderFormatError(msg) {
+      const wrap = document.getElementById('formatErrorBanner');
+      if (!msg) { wrap.classList.add('hidden'); return; }
+      wrap.classList.remove('hidden');
+      document.getElementById('formatErrorText').textContent = msg;
+    }
+    function renderWarnings(warnings) {
+      const wrap = document.getElementById('warningsBanner');
+      if (!warnings || !warnings.length) { wrap.classList.add('hidden'); return; }
+      wrap.classList.remove('hidden');
+      document.getElementById('warningsSummary').textContent = `⚠ ${warnings.length} data warning${warnings.length === 1 ? '' : 's'} found`;
+      document.getElementById('warningsList').innerHTML = warnings.map(w => `<li>${esc(w)}</li>`).join('');
+    }
+    function downloadCSV(filename, headers, rows) {
+      const csvCell = v => {
+        if (typeof v === 'number' && isFinite(v)) return `"${v}"`;
+        let s = String(v == null ? '' : v);
+        if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?%?$/.test(s.trim())) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+      const csv = [headers.map(csvCell).join(',')].concat(rows.map(r => r.map(csvCell).join(','))).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filename}`, 'success');
+    }
+
+    /* MULTI-SELECT */
+    function createMultiFilter(containerId, allLabel, chipName, onChange) {
+      const host = document.getElementById(containerId);
+      const state = { options: [], active: false, selected: new Set(), search: '' };
+      host.classList.add('ms-wrap');
+      host.innerHTML = `
+        <button type="button" class="ms-btn" aria-expanded="false"><span class="ms-btn-text">${esc(allLabel)}</span><span class="ms-caret">&#9662;</span></button>
+        <div class="ms-panel hidden">
+          <input type="text" class="ms-search" placeholder="Search options..." />
+          <div class="ms-tools"><div class="ms-link-group"><button type="button" class="ms-link" data-act="all">Select All</button><button type="button" class="ms-link" data-act="none">None</button></div><span class="muted ms-stat"></span></div>
+          <div class="ms-list"></div>
+          <div class="ms-footer"><button type="button" data-act="clear">Clear</button><button type="button" class="primary" data-act="ok">OK</button></div>
+        </div>`;
+      const btn = host.querySelector('.ms-btn'), btnText = host.querySelector('.ms-btn-text'), panel = host.querySelector('.ms-panel');
+      const searchEl = host.querySelector('.ms-search'), listEl = host.querySelector('.ms-list'), statEl = host.querySelector('.ms-stat');
+
+      const getVisible = () => {
+        const q = state.search.trim().toLowerCase();
+        return q ? state.options.filter(o => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)) : state.options;
+      };
+      const effectiveSet = () => state.active ? new Set(state.selected) : new Set(state.options.map(o => o.value));
+      function summaryText() {
+        if (!state.active || state.selected.size === state.options.length) return '';
+        if (state.selected.size === 0) return '0 selected';
+        if (state.selected.size === 1) {
+          const only = [...state.selected][0], found = state.options.find(o => o.value === only);
+          return found ? found.label : only;
+        }
+        return `${state.selected.size} selected`;
+      }
+      function updateButton() {
+        const txt = summaryText();
+        btnText.textContent = txt || allLabel;
+        btn.classList.toggle('active', Boolean(txt));
+      }
+      function renderList() {
+        const visible = getVisible(), eff = effectiveSet();
+        statEl.textContent = `${eff.size}/${state.options.length}`;
+        if (!visible.length) { listEl.innerHTML = '<div class="ms-empty">No matching items</div>'; return; }
+        listEl.innerHTML = visible.map(o => `
+          <label class="ms-item" title="${esc(o.label)}">
+            <input type="checkbox" value="${esc(o.value)}" ${eff.has(o.value) ? 'checked' : ''} />
+            <span class="ms-item-label">${esc(o.label)}</span>
+            ${o.count !== undefined ? `<span class="ms-item-count">(${o.count})</span>` : ''}
+          </label>`).join('');
+      }
+      function close() { panel.classList.add('hidden'); panel.classList.remove('align-right'); btn.setAttribute('aria-expanded', 'false'); }
+      function open() {
+        allMultiFilters.forEach(f => { if (f !== api) f.close(); });
+        panel.classList.remove('hidden'); panel.classList.remove('align-right');
+        if (panel.getBoundingClientRect().right > window.innerWidth - 12) panel.classList.add('align-right');
+        btn.setAttribute('aria-expanded', 'true'); renderList(); searchEl.focus();
+      }
+      btn.addEventListener('click', e => { e.stopPropagation(); if (panel.classList.contains('hidden')) open(); else close(); });
+      panel.addEventListener('click', e => e.stopPropagation());
+      searchEl.addEventListener('input', () => { state.search = searchEl.value; renderList(); });
+      listEl.addEventListener('change', e => {
+        if (e.target.type !== 'checkbox') return;
+        const eff = effectiveSet();
+        if (e.target.checked) eff.add(e.target.value); else eff.delete(e.target.value);
+        if (eff.size === state.options.length) { state.active = false; state.selected.clear(); }
+        else { state.active = true; state.selected = eff; }
+        updateButton(); statEl.textContent = `${effectiveSet().size}/${state.options.length}`; onChange();
+      });
+      panel.querySelector('[data-act="all"]').addEventListener('click', () => {
+        const eff = effectiveSet(); getVisible().forEach(o => eff.add(o.value));
+        if (eff.size === state.options.length) { state.active = false; state.selected.clear(); }
+        else { state.active = true; state.selected = eff; }
+        updateButton(); renderList(); onChange();
+      });
+      panel.querySelector('[data-act="none"]').addEventListener('click', () => {
+        const eff = effectiveSet(); getVisible().forEach(o => eff.delete(o.value));
+        state.active = true; state.selected = eff; updateButton(); renderList(); onChange();
+      });
+      panel.querySelector('[data-act="clear"]').addEventListener('click', () => {
+        state.active = false; state.selected.clear(); state.search = ''; searchEl.value = '';
+        updateButton(); renderList(); onChange();
+      });
+      panel.querySelector('[data-act="ok"]').addEventListener('click', close);
+
+      const api = {
+        chipName,
+        setOptions(opts) {
+          state.options = opts.slice().sort((a, b) => a.label.localeCompare(b.label));
+          const valid = new Set(state.options.map(o => o.value));
+          if (state.active) {
+            state.selected = new Set([...state.selected].filter(v => valid.has(v)));
+            if (state.selected.size === state.options.length) { state.active = false; state.selected.clear(); }
+          }
+          updateButton(); if (!panel.classList.contains('hidden')) renderList();
+        },
+        selectOnly(val) { state.active = true; state.selected = new Set([val]); updateButton(); if (!panel.classList.contains('hidden')) renderList(); },
+        matches(val) { return !state.active || state.selected.has(val); },
+        getSelectedValues() { return state.active ? [...state.selected] : []; },
+        isNoneSelected() { return state.active && state.selected.size === 0; },
+        getChipText: summaryText,
+        reset() { state.active = false; state.selected.clear(); state.search = ''; searchEl.value = ''; updateButton(); if (!panel.classList.contains('hidden')) renderList(); },
+        close
+      };
+      allMultiFilters.push(api);
+      return api;
+    }
+
+    const msManager = createMultiFilter('msManager', 'All managers', 'Manager', applyFilters);
+    const msClient = createMultiFilter('msClient', 'All clients', 'Client', applyFilters);
+    const msSector = createMultiFilter('msSector', 'All sectors', 'Sector', applyFilters);
+    const msCity = createMultiFilter('msCity', 'All cities', 'City', applyFilters);
+    const msRisk = createMultiFilter('msRisk', 'All profiles', 'Risk', applyFilters);
+    const msRbClient = createMultiFilter('msRbClient', 'All clients', 'Client', renderRebalance);
+    const msBkClient = createMultiFilter('msBkClient', 'All clients', 'Client', markBulkStale);
+
+    document.addEventListener('click', () => allMultiFilters.forEach(f => f.close()));
+
+    function sortArray(arr, sortState) {
+      if (!sortState.key) return arr;
+      const { key, dir } = sortState;
+      return arr.slice().sort((a, b) => {
+        const va = a[key], vb = b[key];
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+        return String(va == null ? '' : va).localeCompare(String(vb == null ? '' : vb)) * dir;
+      });
+    }
+    function updateSortIndicators(tableId, attr, sortState) {
+      document.querySelectorAll(`#${tableId} th.sortable`).forEach(th => {
+        th.querySelector('.sort-ind').textContent = th.dataset[attr] === sortState.key ? (sortState.dir === 1 ? '▲' : '▼') : '';
+      });
+    }
+    function switchMainTab(tabName) {
+      allMultiFilters.forEach(f => f.close());
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+      ['overview','rebalance','changes'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName));
+    }
+    function openPlannerFor(symbol, clientCode) {
+      switchMainTab('rebalance');
+      document.querySelectorAll('[data-subtab]').forEach(b => b.classList.toggle('active', b.dataset.subtab === 'target'));
+      document.getElementById('subpanel-target').classList.remove('hidden');
+      document.getElementById('subpanel-bulk').classList.add('hidden');
+      if (symbol && [...document.getElementById('rbSymbol').options].some(o => o.value === symbol)) document.getElementById('rbSymbol').value = symbol;
+      if (clientCode) msRbClient.selectOnly(clientCode); else msRbClient.reset();
+      renderRebalance();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Planner opened for ${clientCode || 'all clients'}${symbol ? ' • ' + symbol : ''}`);
+    }
+
+    function renderActiveChips() {
+      const wrap = document.getElementById('activeFilterChips'), chips = [];
+      [msManager, msClient, msSector, msCity, msRisk].forEach(f => {
+        const txt = f.getChipText();
+        if (txt) chips.push({ label: `${f.chipName}: ${txt}`, clear: () => { f.reset(); applyFilters(); } });
+      });
+      const q = document.getElementById('fSearch').value.trim();
+      if (q) chips.push({ label: `Search: "${q}"`, clear: () => { document.getElementById('fSearch').value = ''; applyFilters(); } });
+      const ds = document.getElementById('fStart').value;
+      if (ds) chips.push({ label: `From: ${ds}`, clear: () => { document.getElementById('fStart').value = ''; applyFilters(); } });
+      const de = document.getElementById('fEnd').value;
+      if (de) chips.push({ label: `To: ${de}`, clear: () => { document.getElementById('fEnd').value = ''; applyFilters(); } });
+      if (healthFilter) {
+        const map = { conc: 'Concentration ≥15%', drawdown: 'Drawdown ≤-8%', stale: 'Stale Price' };
+        chips.push({ label: `Health: ${map[healthFilter]}`, clear: () => { healthFilter = ''; applyFilters(); } });
+      }
+      if (!chips.length) { wrap.classList.add('hidden'); return; }
+      wrap.classList.remove('hidden');
+      wrap.innerHTML = '<span class="muted" style="font-weight:600">Active:</span>' +
+        chips.map((c, idx) => `<span class="active-chip">${esc(c.label)}<button type="button" data-chip="${idx}">&times;</button></span>`).join('') +
+        '<button type="button" class="ghost sm" id="btnClearChips">Clear all</button>';
+      wrap.querySelectorAll('[data-chip]').forEach(btn => btn.addEventListener('click', () => chips[+btn.dataset.chip].clear()));
+      document.getElementById('btnClearChips').addEventListener('click', resetOverviewFilters);
+    }
+    function resetOverviewFilters() {
+      [msManager, msClient, msSector, msCity, msRisk].forEach(f => f.reset());
+      ['fSearch','fStart','fEnd'].forEach(id => document.getElementById(id).value = '');
+      healthFilter = ''; applyFilters();
+    }
+
+    const isConcAlert = r => r.weightPct >= CONCENTRATION_ALERT_PCT;
+    const isDrawdownAlert = r => r.returnPct <= DRAWDOWN_ALERT_PCT;
+    const isStaleAlert = r => Boolean(r.priceStale);
+
+    function applyFilters() {
+      const q = document.getElementById('fSearch').value.trim().toLowerCase();
+      const dStart = document.getElementById('fStart').value, dEnd = document.getElementById('fEnd').value;
+      const base = allRows.filter(row => {
+        if (!msManager.matches(row.manager)) return false;
+        if (!msClient.matches(row.clientCode)) return false;
+        if (!msSector.matches(row.sector)) return false;
+        if (!msCity.matches(row.city)) return false;
+        if (!msRisk.matches(row.riskProfile)) return false;
+        if (dStart && (!row.buyDate || row.buyDate < dStart)) return false;
+        if (dEnd && (!row.buyDate || row.buyDate > dEnd)) return false;
+        if (q && !`${row.company} ${row.symbol} ${row.clientCode} ${row.clientName} ${row.sector} ${row.city}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      renderActiveChips(); renderHealthStrip(base);
+      filteredRows = healthFilter ? base.filter(r => healthFilter === 'conc' ? isConcAlert(r) : healthFilter === 'drawdown' ? isDrawdownAlert(r) : isStaleAlert(r)) : base;
+      currentPage = 1; renderOverview();
+    }
+
+    function renderHealthStrip(baseRows) {
+      const strip = document.getElementById('healthStrip');
+      if (!baseRows.length && !healthFilter) { strip.classList.add('hidden'); return; }
+      const conc = baseRows.filter(isConcAlert).length, dd = baseRows.filter(isDrawdownAlert).length, stale = baseRows.filter(isStaleAlert).length;
+      strip.classList.remove('hidden');
+      const chip = (key, cls, label) => `<button type="button" class="health-chip ${cls} ${healthFilter === key ? 'selected' : ''}" data-hf="${key}">${label}${healthFilter === key ? ' ×' : ''}</button>`;
+      if (!conc && !dd && !stale && !healthFilter) {
+        strip.innerHTML = '<b>Portfolio Health:</b> <span class="health-chip ok">All clear — no ≥15% concentration, ≤-8% drawdown, or stale prices</span>';
+        return;
+      }
+      strip.innerHTML = '<b>Health Alerts:</b> ' +
+        ((conc || healthFilter === 'conc') ? chip('conc', 'warn', `Concentration ≥15%: ${conc}`) : '') +
+        ((dd || healthFilter === 'drawdown') ? chip('drawdown', 'danger', `Drawdown ≤-8%: ${dd}`) : '') +
+        ((stale || healthFilter === 'stale') ? chip('stale', 'warn', `Stale Price: ${stale}`) : '') +
+        `<span class="muted">${healthFilter ? 'Click active pill to clear' : 'Click a pill to filter'}</span>`;
+      strip.querySelectorAll('[data-hf]').forEach(b => b.addEventListener('click', () => {
+        healthFilter = healthFilter === b.dataset.hf ? '' : b.dataset.hf; applyFilters();
+      }));
+    }
+
+    function renderBarChart(containerId, rows, keyFn) {
+      const agg = {};
+      rows.forEach(r => {
+        const key = keyFn(r) || 'Unknown';
+        agg[key] = (agg[key] || 0) + (chartMode === 'value' ? (Number(r.marketValue) || 0) : 1);
+      });
+      const sorted = Object.entries(agg).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const max = sorted.length ? sorted[0][1] : 1;
+      document.getElementById(containerId).innerHTML = sorted.map(([label, val]) => `
+        <div class="bar-row">
+          <div class="bar-label" title="${esc(label)}">${esc(label)}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${max > 0 ? (val / max * 100).toFixed(1) : 0}%"></div></div>
+          <div class="bar-val">${chartMode === 'value' ? fmtCompactINR(val) : val.toLocaleString('en-IN')}</div>
+        </div>`).join('') || '<div class="muted">No data</div>';
+    }
+
+    function renderOverview() {
+      const invested = filteredRows.reduce((a, r) => a + r.invested, 0);
+      const value = filteredRows.reduce((a, r) => a + r.marketValue, 0);
+      const pnl = filteredRows.reduce((a, r) => a + r.pnl, 0);
+      const ret = invested ? pnl / invested : 0;
+      const posCount = filteredRows.filter(r => r.pnl >= 0).length;
+      const matchCodes = new Set(filteredRows.map(r => r.clientCode));
+      const matchedClients = allClients.filter(cl => matchCodes.has(cl.code));
+      const totalCash = matchedClients.reduce((a, cl) => a + cl.cash, 0);
+
+      document.getElementById('kpiInvested').textContent = fmtINR(invested);
+      document.getElementById('kpiValue').textContent = fmtINR(value);
+      document.getElementById('kpiPnl').textContent = fmtINR(pnl);
+      document.getElementById('kpiPnl').style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
+      document.getElementById('kpiPnlCard').classList.toggle('good', pnl >= 0 && filteredRows.length > 0);
+      document.getElementById('kpiPnlCard').classList.toggle('bad', pnl < 0);
+      document.getElementById('kpiReturn').textContent = `${fmtPct(ret)} overall return`;
+      document.getElementById('kpiCash').textContent = fmtINR(totalCash);
+      document.getElementById('kpiClients').textContent = `${matchedClients.length} client${matchedClients.length === 1 ? '' : 's'}`;
+      document.getElementById('kpiCount').textContent = filteredRows.length.toLocaleString('en-IN');
+      document.getElementById('kpiSplit').textContent = `${posCount} gain / ${filteredRows.length - posCount} loss`;
+      document.getElementById('kpiSource').textContent = `${allRows.length} rows loaded`;
+      document.getElementById('kpiSync').textContent = new Date().toLocaleTimeString('en-IN');
+
+      const suffix = chartMode === 'value' ? ' (₹ Value)' : ' (Count)';
+      document.getElementById('chartManagerTitle').textContent = 'By Manager' + suffix;
+      document.getElementById('chartSectorTitle').textContent = 'By Sector' + suffix;
+      document.getElementById('chartCityTitle').textContent = 'By City' + suffix;
+      renderBarChart('chartManager', filteredRows, r => r.manager);
+      renderBarChart('chartSector', filteredRows, r => r.sector);
+      renderBarChart('chartCity', filteredRows, r => r.city);
+
+      document.getElementById('btnExportOverview').textContent = overviewView === 'clients' ? 'Export Clients CSV' : 'Export Holdings CSV';
+
+      const sortedHoldings = sortArray(filteredRows, holdingSort);
+      updateSortIndicators('ovHoldingsTable', 'sort', holdingSort);
+      const totalPages = Math.max(1, Math.ceil(sortedHoldings.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const pageRows = sortedHoldings.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+      document.getElementById('overviewTableTitle').textContent = overviewView === 'holdings' ? 'Holding Details' : 'Client Summary';
+      document.getElementById('tableCount').textContent = overviewView === 'holdings' ? `${sortedHoldings.length.toLocaleString('en-IN')} rows` : `${matchedClients.length} client(s)`;
+      document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages}`;
+      document.getElementById('btnPrev').disabled = currentPage <= 1;
+      document.getElementById('btnNext').disabled = currentPage >= totalPages;
+
+      document.getElementById('tableBody').innerHTML = pageRows.map(row => `
+        <tr>
+          <td><b>${esc(row.clientCode)}</b></td><td>${esc(row.clientName)}</td><td>${esc(row.manager)}</td>
+          <td>${esc(row.city)}</td><td>${esc(row.company)}</td>
+          <td>${row.symbol ? `<button type="button" class="sym-link" data-plan-sym="${esc(row.symbol)}" data-plan-cl="${esc(row.clientCode)}">${esc(row.symbol)}</button>` : '—'}</td>
+          <td>${esc(row.sector)}</td><td class="num">${fmtQty(row.shares)}</td><td>${esc(row.buyDate)}</td>
+          <td class="num">${fmtINR(row.avgBuyPrice)}</td><td class="num">${fmtINR(row.invested)}</td>
+          <td class="num">${fmtINR(row.currentPrice)}${row.priceStale ? '<span class="pill stale">STALE</span>' : ''}</td>
+          <td class="num">${fmtINR(row.marketValue)}</td>
+          <td class="num"><span class="pill ${row.pnl >= 0 ? 'pos' : 'neg'}">${fmtINR(row.pnl)}</span></td>
+          <td class="num"><span class="pill ${row.returnPct >= 0 ? 'pos' : 'neg'}">${fmtPct(row.returnPct)}</span></td>
+          <td class="num">${fmtPct(row.weightPct)}</td><td>${esc(row.broker)}</td>
+        </tr>`).join('') || '<tr><td colspan="17" class="loading-state">No rows match your current filters.</td></tr>';
+
+      document.querySelectorAll('#tableBody .sym-link').forEach(btn => {
+        btn.addEventListener('click', () => openPlannerFor(btn.dataset.planSym, btn.dataset.planCl));
+      });
+
+      const byClientRows = {};
+      filteredRows.forEach(r => { (byClientRows[r.clientCode] = byClientRows[r.clientCode] || []).push(r); });
+      currentClientSummaries = sortArray(matchedClients.map(cl => {
+        const list = byClientRows[cl.code] || [];
+        const inv = list.reduce((a, r) => a + r.invested, 0);
+        const mv = list.reduce((a, r) => a + r.marketValue, 0);
+        const p = list.reduce((a, r) => a + r.pnl, 0);
+        const nw = mv + cl.cash;
+        const top = list.slice().sort((a, b) => b.marketValue - a.marketValue)[0];
+        return {
+          code: cl.code, name: cl.name, manager: cl.manager, city: cl.city,
+          holdingsCount: list.length, invested: inv, marketValue: mv, cash: cl.cash,
+          netWorth: nw, cashPct: nw > 0 ? cl.cash / nw : 0, pnl: p,
+          returnPct: inv > 0 ? p / inv : 0,
+          topHolding: top ? `${top.symbol || top.company} (${fmtPct(mv > 0 ? top.marketValue / mv : 0)})` : '—'
+        };
+      }), clientSort);
+      updateSortIndicators('ovClientsTable', 'csort', clientSort);
+
+      document.getElementById('clientSummaryBody').innerHTML = currentClientSummaries.map(c => `
+        <tr class="clickable" data-drill="${esc(c.code)}">
+          <td><b>${esc(c.code)}</b></td><td>${esc(c.name)}</td><td>${esc(c.manager)}</td><td>${esc(c.city)}</td>
+          <td class="num">${c.holdingsCount}</td><td class="num">${fmtINR(c.invested)}</td>
+          <td class="num">${fmtINR(c.marketValue)}</td><td class="num">${fmtINR(c.cash)}</td>
+          <td class="num"><b>${fmtINR(c.netWorth)}</b></td><td class="num">${fmtPct(c.cashPct)}</td>
+          <td class="num"><span class="pill ${c.pnl >= 0 ? 'pos' : 'neg'}">${fmtINR(c.pnl)}</span></td>
+          <td class="num"><span class="pill ${c.returnPct >= 0 ? 'pos' : 'neg'}">${fmtPct(c.returnPct)}</span></td>
+          <td>${esc(c.topHolding)}</td>
+          <td><button type="button" class="sm about-btn" data-cplan="${esc(c.code)}">Plan &rarr;</button></td>
+        </tr>`).join('') || '<tr><td colspan="14" class="loading-state">No clients match your current filters.</td></tr>';
+
+      document.querySelectorAll('#clientSummaryBody tr[data-drill]').forEach(tr => {
+        tr.addEventListener('click', e => {
+          if (e.target.closest('[data-cplan]')) return;
+          msClient.selectOnly(tr.dataset.drill); healthFilter = ''; overviewView = 'holdings';
+          document.querySelectorAll('[data-ovview]').forEach(b => b.classList.toggle('active', b.dataset.ovview === 'holdings'));
+          document.getElementById('ovHoldingsWrap').classList.remove('hidden');
+          document.getElementById('ovClientsWrap').classList.add('hidden');
+          applyFilters();
+        });
+      });
+      document.querySelectorAll('#clientSummaryBody [data-cplan]').forEach(btn => {
+        btn.addEventListener('click', e => { e.stopPropagation(); openPlannerFor('', btn.dataset.cplan); });
+      });
+    }
+
+    /* TARGET REBALANCER */
+    function getReferencePrice(symbol) {
+      const prices = allRows.filter(r => r.symbol === symbol && r.currentPrice > 0).map(r => r.currentPrice);
+      return prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
+    }
+    function syncPresetButtons(val) {
+      document.querySelectorAll('#rbPresets .preset-btn').forEach(b => b.classList.toggle('active', Math.abs(parseFloat(b.dataset.pct) - Number(val)) < 0.001));
+    }
+
+    function renderRebalance() {
+      const symbol = document.getElementById('rbSymbol').value;
+      const targetPctInput = parseFloat(document.getElementById('rbTarget').value);
+      syncPresetButtons(targetPctInput);
+      const basis = document.getElementById('rbBasis').value;
+      const roundMode = document.getElementById('rbRound').value;
+      const priceOverride = parseFloat(document.getElementById('rbPrice').value);
+      const feePct = Math.max(0, parseFloat(document.getElementById('rbFee').value) || 0);
+      const feeRate = feePct / 100;
+      const actionFilter = document.getElementById('rbAction').value;
+      const errEl = document.getElementById('rbError'), hiEl = document.getElementById('rbHighlight');
+      errEl.classList.add('hidden'); hiEl.classList.add('hidden');
+      if (!symbol) return;
+
+      if (isNaN(targetPctInput) || targetPctInput < 0 || (basis !== 'total' && targetPctInput >= 100) || (basis === 'total' && targetPctInput > 100)) {
+        errEl.textContent = 'Enter a valid target weight percentage.';
+        errEl.classList.remove('hidden');
+        document.getElementById('rbTableBody').innerHTML = '';
+        return;
+      }
+      const t = targetPctInput / 100;
+      const refPrice = getReferencePrice(symbol);
+      const overrideValid = !isNaN(priceOverride) && priceOverride > 0;
+      document.getElementById('rbRefPrice').textContent = refPrice ? `Avg sheet price for ${symbol}: ${fmtINR(refPrice)}` : '';
+
+      const byClient = {};
+      allRows.forEach(r => {
+        if (r.symbol !== symbol) return;
+        if (!byClient[r.clientCode]) byClient[r.clientCode] = { shares: r.shares, invested: r.invested, marketValue: r.marketValue, currentPrice: r.currentPrice };
+        else {
+          byClient[r.clientCode].shares += r.shares;
+          byClient[r.clientCode].invested += r.invested;
+          byClient[r.clientCode].marketValue += r.marketValue;
+          if (r.currentPrice > 0) byClient[r.clientCode].currentPrice = r.currentPrice;
+        }
+      });
+
+      const computed = allClients.filter(cl => msRbClient.matches(cl.code)).map(cl => {
+        const h = byClient[cl.code] || null;
+        const curShares = h ? h.shares : 0;
+        const execPrice = overrideValid ? priceOverride : (h && h.currentPrice > 0 ? h.currentPrice : refPrice);
+        const totalEq = basis === 'invested' ? cl.totalInvested : cl.totalMarketValue;
+        const S = h ? (basis === 'invested' ? h.invested : h.marketValue) : 0;
+        const denom = basis === 'total' ? (totalEq + cl.cash) : totalEq;
+        const curPct = denom > 0 ? S / denom : 0;
+        const gapPct = t - curPct;
+        const avgCost = curShares > 0 && h ? (h.invested / curShares) : execPrice;
+        const exactDeltaAmt = basis === 'total' ? (t * denom - S) : ((t * totalEq - S) / (1 - t));
+        let status = 'HOLD', sharesDelta = 0, orderVal = 0, estCharges = 0;
+        let cashAfter = cl.cash, newPct = curPct, isShort = false, shortfall = 0, maxAff = 0;
+        if (exactDeltaAmt > 0.01 && execPrice > 0) {
+          const rawSh = exactDeltaAmt / execPrice;
+          sharesDelta = roundMode === 'floor' ? Math.floor(rawSh) : roundMode === 'ceil' ? Math.ceil(rawSh) : Math.round(rawSh);
+          sharesDelta = Math.max(0, sharesDelta);
+          status = sharesDelta > 0 ? (curShares === 0 ? 'NEW BUY' : 'BUY') : 'HOLD';
+          orderVal = sharesDelta * execPrice;
+          estCharges = orderVal * feeRate;
+          cashAfter = cl.cash - orderVal - estCharges;
+          maxAff = Math.floor(cl.cash / (execPrice * (1 + feeRate)));
+          if (cashAfter < -0.01) { isShort = true; shortfall = Math.abs(cashAfter); }
+          const added = basis === 'invested' ? (orderVal + estCharges) : orderVal;
+          const newS = S + added, newDenom = basis === 'total' ? (totalEq + cl.cash - estCharges) : (totalEq + added);
+          newPct = newDenom > 0 ? newS / newDenom : 0;
+        } else if (exactDeltaAmt < -0.01 && curShares > 0) {
+          const divisor = basis === 'invested' ? (avgCost > 0 ? avgCost : execPrice) : execPrice;
+          const rawSell = divisor > 0 ? Math.abs(exactDeltaAmt) / divisor : 0;
+          let sellSh = roundMode === 'floor' ? Math.floor(rawSell) : roundMode === 'ceil' ? Math.ceil(rawSell) : Math.round(rawSell);
+          if (t === 0) sellSh = curShares;
+          sellSh = Math.min(curShares, Math.max(0, sellSh));
+          sharesDelta = -sellSh;
+          status = sellSh > 0 ? 'SELL' : 'HOLD';
+          orderVal = -sellSh * execPrice;
+          estCharges = sellSh * execPrice * feeRate;
+          cashAfter = cl.cash + sellSh * execPrice - estCharges;
+          const reduced = basis === 'invested' ? (sellSh * avgCost) : (sellSh * execPrice);
+          const newS = Math.max(0, S - reduced), newDenom = basis === 'total' ? (totalEq + cl.cash - estCharges) : Math.max(0, totalEq - reduced);
+          newPct = newDenom > 0 ? newS / newDenom : 0;
+        }
+        return { code: cl.code, name: cl.name, manager: cl.manager, status, curShares, execPrice, curHolding: S, baseTotal: denom, curPct, gapPct, exactDeltaAmt, sharesDelta, orderVal, estCharges, newPct, cash: cl.cash, cashAfter, isShort, shortfall, maxAff };
+      });
+
+      const filtered = computed.filter(r => {
+        if (actionFilter === 'BUY') return r.status === 'BUY' || r.status === 'NEW BUY';
+        if (actionFilter === 'SELL') return r.status === 'SELL';
+        if (actionFilter === 'SHORT') return r.isShort;
+        return true;
+      });
+      const sorted = sortArray(filtered, rbSort);
+      updateSortIndicators('rbTable', 'rbsort', rbSort);
+      currentRbRows = sorted;
+
+      const buyRows = sorted.filter(r => r.sharesDelta > 0), sellRows = sorted.filter(r => r.sharesDelta < 0);
+      const holdRows = sorted.filter(r => r.sharesDelta === 0), shortRows = sorted.filter(r => r.isShort);
+      const buyAmt = buyRows.reduce((a, r) => a + r.orderVal + r.estCharges, 0);
+      const sellAmt = sellRows.reduce((a, r) => a + Math.abs(r.orderVal) - r.estCharges, 0);
+
+      document.getElementById('rbBuyCount').textContent = buyRows.length;
+      document.getElementById('rbBuyAmt').textContent = fmtINR(buyAmt) + ' required';
+      document.getElementById('rbSellCount').textContent = sellRows.length;
+      document.getElementById('rbSellAmt').textContent = fmtINR(sellAmt) + ' freed';
+      document.getElementById('rbBuyShares').textContent = fmtQty(buyRows.reduce((a, r) => a + r.sharesDelta, 0));
+      document.getElementById('rbShortCount').textContent = shortRows.length;
+      document.getElementById('rbShortCount').style.color = shortRows.length ? 'var(--red)' : 'var(--green)';
+      document.getElementById('rbShortCard').classList.toggle('bad', shortRows.length > 0);
+      document.getElementById('rbShortCard').classList.toggle('good', shortRows.length === 0 && sorted.length > 0);
+      document.getElementById('rbTableCount').textContent = `${sorted.length} client(s)`;
+
+      if (sorted.length === 1) {
+        const r = sorted[0];
+        const verb = r.sharesDelta > 0 ? `<b>BUY ${r.sharesDelta} shares</b> (${fmtINR(r.orderVal + r.estCharges)})`
+          : r.sharesDelta < 0 ? `<b>SELL ${Math.abs(r.sharesDelta)} shares</b> (frees ${fmtINR(Math.abs(r.orderVal) - r.estCharges)})` : '<b>No trade needed</b>';
+        hiEl.innerHTML = `${esc(r.code)} (${esc(r.name)}) — <b>${esc(symbol)} to ${targetPctInput}%</b>: ${verb} • Weight: <b>${fmtPct(r.curPct)} &rarr; ${fmtPct(r.newPct)}</b> • Cash: ${fmtINR(r.cash)} &rarr; <b>${fmtINR(r.cashAfter)}</b>${r.isShort ? ` <span style="color:var(--red)">(SHORT ${fmtINR(r.shortfall)}, max ${r.maxAff} sh)</span>` : ''}.`;
+        hiEl.classList.remove('hidden');
+      } else if (sorted.length > 1) {
+        hiEl.innerHTML = `<b>${esc(symbol)} to ${targetPctInput}%</b> across ${sorted.length} clients: <b>${buyRows.length} BUY</b> (${fmtINR(buyAmt)}) • <b>${sellRows.length} SELL</b> (${fmtINR(sellAmt)}) • <b>${holdRows.length} HOLD</b> • <b>${shortRows.length} low cash</b>.`;
+        hiEl.classList.remove('hidden');
+      }
+
+      document.getElementById('rbTableBody').innerHTML = sorted.map(r => {
+        const pillCls = (r.status === 'BUY' || r.status === 'NEW BUY') ? 'buy' : r.status === 'SELL' ? 'sell' : 'hold';
+        const cashBadge = r.sharesDelta > 0
+          ? (r.isShort ? `<span class="pill neg">SHORT ${fmtINR(r.shortfall)} (Max ${r.maxAff} sh)</span>` : `<span class="pill pos">SUFFICIENT</span>`)
+          : r.sharesDelta < 0 ? `<span class="pill pos">FREED +${fmtINR(Math.abs(r.orderVal) - r.estCharges)}</span>` : `<span class="pill hold">—</span>`;
+        return `<tr>
+          <td><b>${esc(r.code)}</b></td><td>${esc(r.name)}</td><td>${esc(r.manager)}</td>
+          <td><span class="pill ${pillCls}">${esc(r.status)}</span></td>
+          <td class="num">${fmtQty(r.curShares)}</td><td class="num">${fmtINR(r.execPrice)}</td>
+          <td class="num">${fmtINR(r.curHolding)}</td><td class="num">${fmtINR(r.baseTotal)}</td>
+          <td class="num">${fmtPct(r.curPct)}</td><td class="num">${fmtPct(r.gapPct)}</td>
+          <td class="num">${fmtINR(r.exactDeltaAmt)}</td>
+          <td class="num"><b>${r.sharesDelta > 0 ? '+' : ''}${fmtQty(r.sharesDelta)}</b></td>
+          <td class="num">${fmtINR(r.orderVal)}</td><td class="num">${fmtINR(r.estCharges)}</td>
+          <td class="num">${fmtPct(r.newPct)}</td><td class="num">${fmtINR(r.cash)}</td>
+          <td class="num">${fmtINR(r.cashAfter)}</td><td>${cashBadge}</td></tr>`;
+      }).join('') || '<tr><td colspan="18" class="loading-state">No clients match your selected filters.</td></tr>';
+    }
+
+    /* BULK SPLITTER (client-side calculation) */
+    function updateBulkLabels() {
+      const action = document.getElementById('bkAction').value, mode = document.getElementById('bkMode').value;
+      document.getElementById('bkMaxPct').disabled = action === 'SELL';
+      document.getElementById('bkQtyLabel').textContent = mode === 'AMOUNT' ? `Total Amount (₹) to ${action === 'BUY' ? 'Buy' : 'Sell'}` : `Total Shares to ${action === 'BUY' ? 'Buy' : 'Sell'}`;
+      markBulkStale();
+    }
+    function markBulkStale() { if (currentBulkResult) document.getElementById('bkStaleHint').classList.remove('hidden'); }
+
+    function runBulkPlan() {
+      const action = document.getElementById('bkAction').value;
+      const symbol = document.getElementById('bkSymbol').value;
+      const qty = parseFloat(document.getElementById('bkQty').value);
+      const mode = document.getElementById('bkMode').value;
+      const splitMode = document.getElementById('bkSplit').value;
+      const maxPctRaw = parseFloat(document.getElementById('bkMaxPct').value);
+      const priceOv = parseFloat(document.getElementById('bkPrice').value);
+      const feePct = Math.max(0, parseFloat(document.getElementById('bkFee').value) || 0);
+      const redistribute = document.getElementById('bkRedist').checked;
+      const errEl = document.getElementById('bkError');
+      errEl.classList.add('hidden'); document.getElementById('bkStaleHint').classList.add('hidden');
+      if (msBkClient.isNoneSelected()) { errEl.textContent = 'Select at least one client.'; errEl.classList.remove('hidden'); return; }
+      if (!symbol || isNaN(qty) || qty <= 0) { errEl.textContent = 'Pick a stock and enter a positive quantity or amount.'; errEl.classList.remove('hidden'); return; }
+
+      const refPrice = (!isNaN(priceOv) && priceOv > 0) ? priceOv : getReferencePrice(symbol);
+      const feeRate = feePct / 100;
+      const maxPct = (!isNaN(maxPctRaw) ? maxPctRaw : 10) / 100;
+      const selectedClients = allClients.filter(cl => msBkClient.matches(cl.code));
+
+      const byClient = {};
+      allRows.filter(r => r.symbol === symbol).forEach(r => {
+        if (!byClient[r.clientCode]) byClient[r.clientCode] = { shares: 0, marketValue: 0 };
+        byClient[r.clientCode].shares += r.shares;
+        byClient[r.clientCode].marketValue += r.marketValue;
+      });
+
+      const totalTargetShares = mode === 'AMOUNT' ? (refPrice > 0 ? qty / refPrice : 0) : qty;
+      let plan = selectedClients.map(cl => {
+        const h = byClient[cl.code] || { shares: 0, marketValue: 0 };
+        return {
+          client: cl, currentShares: h.shares, currentHolding: h.marketValue,
+          desiredShares: 0, finalShares: 0, capReason: 'OK'
+        };
+      }).filter(p => action === 'BUY' || p.currentShares > 0);
+
+      if (!plan.length) { errEl.textContent = 'No eligible clients (for SELL, no selected client holds this stock).'; errEl.classList.remove('hidden'); return; }
+
+      // Desired split
+      if (splitMode === 'EQUAL') {
+        plan.forEach(p => p.desiredShares = Math.floor(totalTargetShares / plan.length));
+      } else {
+        const weights = action === 'BUY' ? plan.map(p => Math.max(0, p.client.cash)) : plan.map(p => p.currentShares);
+        const sumW = weights.reduce((a, b) => a + b, 0) || 1;
+        plan.forEach((p, i) => p.desiredShares = Math.floor(totalTargetShares * weights[i] / sumW));
+      }
+
+      // Caps
+      plan.forEach(p => {
+        if (action === 'BUY') {
+          const cashCap = refPrice > 0 ? Math.floor(p.client.cash / (refPrice * (1 + feeRate))) : 0;
+          const aum = p.client.totalMarketValue;
+          const pctCap = (maxPct < 1 && refPrice > 0) ? Math.max(0, Math.floor((maxPct * aum - p.currentHolding) / (refPrice * (1 - maxPct)))) : Infinity;
+          const raw = Math.min(p.desiredShares, cashCap, pctCap);
+          p.finalShares = Math.max(0, raw);
+          if (p.desiredShares > 0 && p.finalShares < p.desiredShares) {
+            p.capReason = p.finalShares >= cashCap ? 'CASH CAPPED' : 'LIMIT';
+          } else if (p.finalShares > 0) p.capReason = p.currentShares === 0 ? 'NEW' : 'EXTRA';
+        } else {
+          p.finalShares = Math.min(p.desiredShares, p.currentShares);
+          if (p.finalShares < p.desiredShares) p.capReason = 'HOLDINGS CAPPED';
+        }
+      });
+
+      // Redistribution if enabled
+      if (redistribute) {
+        let leftover = Math.floor(totalTargetShares - plan.reduce((a, p) => a + p.finalShares, 0));
+        let guard = 0;
+        while (leftover > 0 && guard++ < 500) {
+          let progressed = false;
+          for (const p of plan) {
+            if (leftover <= 0) break;
+            if (action === 'BUY') {
+              const cashCap = refPrice > 0 ? Math.floor(p.client.cash / (refPrice * (1 + feeRate))) : 0;
+              const aum = p.client.totalMarketValue;
+              const pctCap = (maxPct < 1 && refPrice > 0) ? Math.max(0, Math.floor((maxPct * aum - p.currentHolding) / (refPrice * (1 - maxPct)))) : Infinity;
+              if (p.finalShares + 1 <= Math.min(cashCap, pctCap)) { p.finalShares++; leftover--; progressed = true; }
+            } else if (p.finalShares + 1 <= p.currentShares) { p.finalShares++; leftover--; progressed = true; }
+          }
+          if (!progressed) break;
+        }
+      }
+
+      const rowsOut = plan.map(p => {
+        const finalAmount = p.finalShares * refPrice;
+        const estCharges = finalAmount * feeRate;
+        const newShares = action === 'BUY' ? p.currentShares + p.finalShares : p.currentShares - p.finalShares;
+        const newHolding = newShares * refPrice;
+        const baseAum = action === 'BUY' ? (p.client.totalMarketValue + finalAmount) : (p.client.totalMarketValue - finalAmount);
+        const newWeightPct = baseAum > 0 ? newHolding / baseAum : 0;
+        const cashAfter = action === 'BUY' ? (p.client.cash - finalAmount - estCharges) : (p.client.cash + finalAmount - estCharges);
+        return {
+          clientCode: p.client.code, clientName: p.client.name, manager: p.client.manager,
+          capReason: p.capReason, currentShares: p.currentShares, desiredShares: p.desiredShares,
+          finalShares: p.finalShares, finalAmount, estCharges, newShares, newWeightPct,
+          cash: p.client.cash, cashAfter
+        };
+      });
+
+      const totalSharesAllocated = rowsOut.reduce((a, r) => a + r.finalShares, 0);
+      const totalAllocatedAmount = rowsOut.reduce((a, r) => a + r.finalAmount, 0);
+      const totalCharges = rowsOut.reduce((a, r) => a + r.estCharges, 0);
+      const summary = action === 'BUY' ? {
+        totalRequestedAmount: totalTargetShares * refPrice,
+        totalAllocatedAmount,
+        totalSharesAllocated,
+        totalCharges,
+        leftoverAmount: Math.max(0, totalTargetShares * refPrice - totalAllocatedAmount),
+        clientsCapped: rowsOut.filter(r => r.capReason.includes('CAPPED') || r.capReason === 'LIMIT').length,
+        clientsFullyFunded: rowsOut.filter(r => r.capReason === 'OK' || r.capReason === 'EXTRA' || r.capReason === 'NEW').length
+      } : {
+        totalRequestedShares: totalTargetShares,
+        holders: rowsOut.length,
+        totalSharesSold: totalSharesAllocated,
+        totalProceeds: totalAllocatedAmount,
+        netProceeds: totalAllocatedAmount - totalCharges,
+        totalCharges,
+        leftoverShares: Math.max(0, totalTargetShares - totalSharesAllocated),
+        clientsCapped: rowsOut.filter(r => r.capReason.includes('CAPPED')).length
+      };
+
+      currentBulkResult = {
+        action, symbol, refPrice, splitMode, maxPctPerClient: maxPct * 100,
+        redistributed: redistribute, quantity: qty, mode, plan: rowsOut, summary
+      };
+      renderBulkResult(currentBulkResult);
+      showToast(`Bulk ${action} plan ready for ${symbol}`, 'success');
+    }
+
+    function renderBulkResult(res) {
+      const s = res.summary || {}, plan = res.plan || [], isBuy = res.action === 'BUY';
+      document.getElementById('btnExportBulk').disabled = !plan.length;
+      document.getElementById('bkMeta').textContent = `${res.action} ${res.symbol} @ ${fmtINR(res.refPrice)} (${res.splitMode}${isBuy ? `, cap ${res.maxPctPerClient}%` : ''}${res.redistributed ? ', redistributed' : ''})`;
+      document.getElementById('bkTableCount').textContent = `${plan.length} client(s)`;
+      const sumBox = document.getElementById('bkSummaryBox');
+      sumBox.classList.remove('hidden');
+      if (isBuy) {
+        sumBox.innerHTML = `<b>Plan Summary:</b> Split ${fmtQty(res.quantity)} ${res.mode === 'SHARES' ? 'shares' : 'INR'} of <b>${esc(res.symbol)}</b> across <b>${plan.length} client(s)</b> &rarr; <b>${fmtQty(s.totalSharesAllocated)} shares</b> allocated (${fmtINR(s.totalAllocatedAmount)}), leftover <b>${fmtINR(s.leftoverAmount)}</b>, <b>${s.clientsCapped || 0}</b> capped.`;
+        document.getElementById('bkKpi1Label').textContent = 'Requested Amount';
+        document.getElementById('bkKpi1').textContent = fmtINR(s.totalRequestedAmount);
+        document.getElementById('bkKpi1Sub').textContent = `${res.quantity} ${res.mode === 'SHARES' ? 'shares' : 'INR'}`;
+        document.getElementById('bkKpi2Label').textContent = 'Allocated Amount';
+        document.getElementById('bkKpi2').textContent = fmtINR(s.totalAllocatedAmount);
+        document.getElementById('bkKpi2Sub').textContent = `${fmtQty(s.totalSharesAllocated)} sh (fees ${fmtINR(s.totalCharges)})`;
+        document.getElementById('bkKpi3Label').textContent = 'Unallocated Leftover';
+        document.getElementById('bkKpi3').textContent = fmtINR(s.leftoverAmount);
+        document.getElementById('bkKpi3Sub').textContent = `${s.clientsFullyFunded || 0} fully funded`;
+        document.getElementById('bkKpi4').textContent = s.clientsCapped || 0;
+        document.getElementById('bkKpi4Sub').textContent = 'Capped by Cash or Limit';
+      } else {
+        sumBox.innerHTML = `<b>Plan Summary:</b> Sell ${fmtQty(res.quantity)} ${res.mode === 'SHARES' ? 'shares' : 'INR'} of <b>${esc(res.symbol)}</b> across <b>${s.holders || 0} holder(s)</b> &rarr; <b>${fmtQty(s.totalSharesSold)} shares</b> sold (net proceeds <b>${fmtINR(s.netProceeds)}</b>), unsold leftover <b>${fmtQty(s.leftoverShares)} sh</b>.`;
+        document.getElementById('bkKpi1Label').textContent = 'Requested Shares';
+        document.getElementById('bkKpi1').textContent = fmtQty(s.totalRequestedShares);
+        document.getElementById('bkKpi1Sub').textContent = `Across ${s.holders || 0} holder(s)`;
+        document.getElementById('bkKpi2Label').textContent = 'Gross Proceeds';
+        document.getElementById('bkKpi2').textContent = fmtINR(s.totalProceeds);
+        document.getElementById('bkKpi2Sub').textContent = `${fmtQty(s.totalSharesSold)} sh sold (net ${fmtINR(s.netProceeds)})`;
+        document.getElementById('bkKpi3Label').textContent = 'Unsold Leftover (sh)';
+        document.getElementById('bkKpi3').textContent = fmtQty(s.leftoverShares);
+        document.getElementById('bkKpi3Sub').textContent = `Fees ${fmtINR(s.totalCharges)}`;
+        document.getElementById('bkKpi4').textContent = s.clientsCapped || 0;
+        document.getElementById('bkKpi4Sub').textContent = 'Capped by Holdings';
+      }
+      document.getElementById('bkTableBody').innerHTML = plan.map(p => {
+        const cls = p.capReason === 'OK' ? 'pos' : p.capReason === 'EXTRA' || p.capReason === 'NEW' ? 'buy' : p.capReason.includes('CASH') ? 'neg' : p.capReason === 'LIMIT' ? 'warn' : 'sell';
+        return `<tr>
+          <td><b>${esc(p.clientCode)}</b></td><td>${esc(p.clientName)}</td><td>${esc(p.manager)}</td>
+          <td><span class="pill ${cls}">${esc(p.capReason)}</span></td>
+          <td class="num">${fmtQty(p.currentShares)}</td><td class="num">${fmtQty(p.desiredShares)}</td>
+          <td class="num"><b>${fmtQty(p.finalShares)}</b></td>
+          <td class="num">${fmtINR(p.finalAmount)}</td><td class="num">${fmtINR(p.estCharges)}</td>
+          <td class="num">${fmtQty(p.newShares)}</td><td class="num">${fmtPct(p.newWeightPct)}</td>
+          <td class="num">${fmtINR(p.cash)}</td><td class="num">${fmtINR(p.cashAfter)}</td></tr>`;
+      }).join('') || '<tr><td colspan="13" class="loading-state">No rows generated.</td></tr>';
+    }
+
+    /* DAILY CHANGES */
+    function setDetailBadge(detId, badgeId, count) {
+      const b = document.getElementById(badgeId);
+      b.textContent = count;
+      b.className = 'pill ' + (count > 0 ? 'buy' : 'hold');
+      document.getElementById(detId).open = count > 0;
+    }
+
+    function renderChanges(snapshotMeta) {
+      currentSnapshotMeta = snapshotMeta;
+      const hList = currentChanges.holdings || [], aList = currentChanges.adjustments || [];
+      const mList = currentChanges.priceMoves || [], dList = currentChanges.clientDeltas || [];
+      const cList = currentChanges.cash || [], s = currentChanges.summary || {};
+      const badgeCount = hList.length + aList.length + cList.length;
+      const tabBadge = document.getElementById('changeCountBadge');
+      tabBadge.textContent = badgeCount;
+      tabBadge.classList.toggle('hidden', badgeCount === 0);
+      document.getElementById('chOnboarding').classList.toggle('hidden', Boolean(snapshotMeta));
+      document.getElementById('chActiveView').classList.toggle('hidden', !snapshotMeta);
+      if (!snapshotMeta) return;
+
+      document.getElementById('snapInfo').textContent = `Baseline saved ${snapshotMeta.savedAt} (${snapshotMeta.clientCount} clients, ${snapshotMeta.holdingCount} holdings)`;
+      document.getElementById('chTradeCount').textContent = s.totalTradeEvents != null ? s.totalTradeEvents : hList.length;
+      document.getElementById('chAdjCount').textContent = s.totalAdjustmentEvents != null ? s.totalAdjustmentEvents : aList.length;
+      document.getElementById('chMoveCount').textContent = s.totalPriceMovers != null ? s.totalPriceMovers : mList.length;
+      document.getElementById('chCashCount').textContent = s.totalCashEvents != null ? s.totalCashEvents : cList.length;
+      const nw = Number(s.netWorthDelta || 0), nwEl = document.getElementById('chNetWorthDelta');
+      nwEl.textContent = fmtSignedINR(nw);
+      nwEl.style.color = nw > 0 ? 'var(--green)' : nw < 0 ? 'var(--red)' : 'var(--text)';
+      document.getElementById('chNetWorthCard').classList.toggle('good', nw > 0);
+      document.getElementById('chNetWorthCard').classList.toggle('bad', nw < 0);
+      document.getElementById('chNetWorthSub').textContent = `MV ${fmtSignedINR(s.netMarketValueDelta || 0)} | Cash ${fmtSignedINR(s.netCashDelta || 0)}`;
+
+      document.getElementById('chHoldingsBody').innerHTML = hList.length ? hList.map(x => {
+        const cls = (x.action === 'NEW BUY' || x.action === 'BUY MORE') ? 'buy' : 'sell';
+        return `<tr>
+          <td><span class="pill ${cls}">${esc(x.action)}</span></td>
+          <td><b>${esc(x.clientCode)}</b></td><td>${esc(x.clientName)}</td><td>${esc(x.manager)}</td>
+          <td>${esc(x.company)}</td><td><b>${esc(x.symbol)}</b></td>
+          <td class="num">${fmtQty(x.prevShares)}</td><td class="num">${fmtQty(x.curShares)}</td>
+          <td class="num"><b>${x.deltaShares > 0 ? '+' : ''}${fmtQty(x.deltaShares)}</b></td>
+          <td class="num">${fmtINR(x.price)}</td><td class="num">${fmtINR(x.estValue)}</td>
+          <td class="num">${fmtSignedINR(x.investedDelta)}</td><td class="num">${fmtSignedINR(x.marketValueDelta)}</td></tr>`;
+      }).join('') : '<tr><td colspan="13" class="loading-state">No buy or sell trades since baseline.</td></tr>';
+
+      setDetailBadge('detAdj', 'adjBadge', aList.length);
+      document.getElementById('chAdjBody').innerHTML = aList.map(x => `<tr>
+        <td><span class="pill ${x.action === 'SPLIT / BONUS' ? 'purple' : 'warn'}">${esc(x.action)}</span></td>
+        <td><b>${esc(x.clientCode)}</b></td><td>${esc(x.clientName)}</td><td>${esc(x.manager)}</td>
+        <td>${esc(x.company)}</td><td><b>${esc(x.symbol)}</b></td>
+        <td class="num">${fmtQty(x.prevShares)}</td><td class="num">${fmtQty(x.curShares)}</td>
+        <td class="num"><b>${x.deltaShares > 0 ? '+' : ''}${fmtQty(x.deltaShares)}</b></td>
+        <td class="num">${fmtSignedINR(x.investedDelta)}</td><td class="num">${fmtSignedINR(x.marketValueDelta)}</td></tr>`).join('') || '<tr><td colspan="11" class="loading-state">None detected.</td></tr>';
+
+      setDetailBadge('detMoves', 'movesBadge', mList.length);
+      document.getElementById('chMovesBody').innerHTML = mList.map(x => `<tr>
+        <td><span class="pill ${x.direction === 'UP' ? 'pos' : 'neg'}">${esc(x.direction)}</span></td>
+        <td><b>${esc(x.clientCode)}</b></td><td>${esc(x.clientName)}</td>
+        <td>${esc(x.company)}</td><td><b>${esc(x.symbol)}</b></td>
+        <td class="num">${fmtINR(x.prevPrice)}</td><td class="num">${fmtINR(x.curPrice)}</td>
+        <td class="num">${fmtSignedINR(x.priceDelta)}</td><td class="num">${fmtPct(x.priceDeltaPct)}</td>
+        <td class="num">${fmtSignedINR(x.valueImpact)}</td></tr>`).join('') || '<tr><td colspan="10" class="loading-state">No holdings moved ≥ 2%.</td></tr>';
+
+      setDetailBadge('detClientDeltas', 'deltasBadge', dList.length);
+      document.getElementById('chClientDeltasBody').innerHTML = dList.map(x => `<tr>
+        <td><span class="pill ${x.status === 'NEW CLIENT' ? 'buy' : x.status === 'REMOVED' ? 'neg' : 'hold'}">${esc(x.status)}</span></td>
+        <td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td>
+        <td class="num">${fmtSignedINR(x.investedDelta)}</td><td class="num">${fmtSignedINR(x.marketValueDelta)}</td>
+        <td class="num">${fmtSignedINR(x.cashDelta)}</td><td class="num">${fmtSignedINR(x.netWorthDelta)}</td></tr>`).join('') || '<tr><td colspan="7" class="loading-state">No client deltas.</td></tr>';
+
+      setDetailBadge('detCash', 'cashBadge', cList.length);
+      document.getElementById('chCashBody').innerHTML = cList.map(x => `<tr>
+        <td><span class="pill ${x.delta > 0 ? 'pos' : 'neg'}">${x.delta > 0 ? 'INCREASED' : 'DECREASED'}</span></td>
+        <td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${esc(x.manager)}</td>
+        <td class="num">${fmtINR(x.prevCash)}</td><td class="num">${fmtINR(x.curCash)}</td>
+        <td class="num"><b>${fmtSignedINR(x.delta)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="loading-state">No cash changes.</td></tr>';
+    }
+
+    /* EXCEL DATA LOADING VIA OFFICE.JS */
+    function parseWorkbookData(sheetValues, sheetTexts) {
+      const rows = [], warnings = [];
+      let singleClientCash = 0;
+      if (!sheetValues || !sheetValues.length) return { rows, warnings, singleClientCash };
+
+      let flatHeaderRow = -1;
+      for (let r = 0; r < Math.min(sheetValues.length, 30); r++) {
+        const line = sheetValues[r].map(v => String(v == null ? '' : v).trim().toLowerCase());
+        if (line.includes('client code') && (line.includes('symbol') || line.includes('nse symbol'))) { flatHeaderRow = r; break; }
+      }
+
+      if (flatHeaderRow >= 0) {
+        const h = sheetValues[flatHeaderRow].map(v => String(v == null ? '' : v).trim().toLowerCase());
+        const col = names => h.findIndex(x => names.some(n => x.includes(n)));
+        const cCode = col(['client code']), cName = col(['client name']), cMgr = col(['manager', 'portfolio manager']), cCity = col(['city']);
+        const cRisk = col(['risk']), cComp = col(['company name', 'company']), cSym = col(['nse symbol', 'symbol']), cSec = col(['sector']);
+        const cSh = col(['shares held', 'shares', 'qty']), cDate = col(['buy date']), cAvg = col(['avg buy', 'avg price']), cBrok = col(['brokerage']);
+        const cInv = col(['invested']), cCur = col(['current price', 'cmp']), cBroker = col(['broker']), cCash = col(['cash']);
+        for (let r = flatHeaderRow + 1; r < sheetValues.length; r++) {
+          const v = sheetValues[r], t = sheetTexts ? sheetTexts[r] : v;
+          const sym = String(v[cSym] ?? '').trim(), comp = String(v[cComp] ?? '').trim();
+          if (!sym && !comp) continue;
+          const shares = parseNum(v[cSh]), avg = parseNum(v[cAvg]), brokerage = parseNum(v[cBrok]);
+          const invested = (cInv >= 0 && v[cInv] !== '' && v[cInv] != null) ? parseNum(v[cInv]) : shares * avg + brokerage;
+          const cur = parseNum(v[cCur]);
+          const cash = cCash >= 0 ? parseNum(v[cCash]) : 0;
+          rows.push({
+            clientCode: String(v[cCode] || 'CLIENT').trim(), clientName: String(v[cName] || '').trim(),
+            manager: String(v[cMgr] || 'Unassigned').trim(), city: String(v[cCity] || '-').trim(),
+            riskProfile: String(v[cRisk] || 'Moderate').trim(), company: comp || sym, symbol: sym || comp,
+            sector: String(v[cSec] || 'Other').trim(), shares, buyDate: normalizeDate(t[cDate] ?? v[cDate]),
+            avgBuyPrice: avg, brokerage, invested, currentPrice: cur, marketValue: shares * cur,
+            pnl: 0, returnPct: 0, weightPct: 0, broker: cBroker >= 0 ? String(v[cBroker] || '').trim() : '', _cash: cash
+          });
+        }
+        return { rows, warnings, singleClientCash };
+      }
+
+      // Single-client statement (like screenshot)
+      const meta = {};
+      for (let r = 0; r < Math.min(sheetValues.length, 20); r++) {
+        for (let c = 0; c < sheetValues[r].length; c++) {
+          const txt = String(sheetValues[r][c] ?? '').trim();
+          const m = txt.match(/^([^:]+):\s*(.+)$/);
+          if (m) meta[m[1].trim().toLowerCase()] = m[2].trim();
+        }
+      }
+      const clientCode = (meta['client code'] || 'CLIENT').replace(/\s+/g, '-');
+      const clientName = meta['client name'] || '';
+      const manager = meta['portfolio manager'] || 'Unassigned';
+      const city = meta['city'] || '-';
+      const riskProfile = meta['risk profile'] || 'Moderate';
+
+      let hRow = -1;
+      for (let r = 0; r < sheetValues.length; r++) {
+        const line = sheetValues[r].map(x => String(x ?? '').trim().toLowerCase());
+        if (line.some(x => x.includes('company name')) && line.some(x => x.includes('shares held') || x === 'shares')) { hRow = r; break; }
+      }
+
+      for (let r = 0; r < sheetValues.length; r++) {
+        const first = String(sheetValues[r][0] ?? '').toLowerCase();
+        if (first.includes('total cash')) {
+          for (let c = 1; c < sheetValues[r].length; c++) {
+            const n = parseNum(sheetValues[r][c]);
+            if (n > 0) { singleClientCash = n; break; }
+          }
+        }
+      }
+      if (hRow < 0) return { rows: [], warnings: ['No holdings header row found in Sheet1.'], singleClientCash };
+
+      const h = sheetValues[hRow].map(x => String(x ?? '').trim().toLowerCase());
+      const idx = keys => h.findIndex(x => keys.some(k => x.includes(k)));
+      const cComp = idx(['company name']), cSym = idx(['nse symbol', 'symbol']), cSec = idx(['sector']);
+      const cSh = idx(['shares held', 'shares']), cDate = idx(['buy date']), cAvg = idx(['avg buy']);
+      const cBrok = idx(['brokerage']), cInv = idx(['invested']), cCur = idx(['current price']);
+
+      for (let r = hRow + 1; r < sheetValues.length; r++) {
+        const first = String(sheetValues[r][0] ?? '').trim();
+        if (!first || first.toUpperCase().includes('TOTAL')) break;
+        const shares = parseNum(sheetValues[r][cSh]), avg = parseNum(sheetValues[r][cAvg]), brokerage = parseNum(sheetValues[r][cBrok]);
+        const invested = (cInv >= 0 && sheetValues[r][cInv] !== '' && sheetValues[r][cInv] != null) ? parseNum(sheetValues[r][cInv]) : shares * avg + brokerage;
+        const cur = parseNum(sheetValues[r][cCur]);
+        const sym = String(sheetValues[r][cSym] ?? first).trim();
+        rows.push({
+          clientCode, clientName, manager, city, riskProfile,
+          company: first, symbol: sym, sector: String(sheetValues[r][cSec] || 'Other').trim(),
+          shares, buyDate: normalizeDate(sheetTexts ? sheetTexts[r][cDate] : sheetValues[r][cDate]),
+          avgBuyPrice: avg, brokerage, invested, currentPrice: cur, marketValue: shares * cur,
+          pnl: 0, returnPct: 0, weightPct: 0, broker: 'Sample Broking', _cash: 0
+        });
+      }
+      return { rows, warnings, singleClientCash };
+    }
+
+    function normalizeDate(v) {
+      if (v == null || v === '') return '';
+      if (typeof v === 'number') {
+        const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+        return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+      }
+      const s = String(v).trim();
+      // Try DD-MM-YYYY -> YYYY-MM-DD for filter compatibility
+      const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+      return s;
+    }
+
+    function buildClientsFromRows(rows, singleClientCash) {
+      const map = {};
+      rows.forEach(r => {
+        if (!map[r.clientCode]) {
+          map[r.clientCode] = {
+            code: r.clientCode, name: r.clientName, manager: r.manager, city: r.city,
+            riskProfile: r.riskProfile, cash: 0, totalInvested: 0, totalMarketValue: 0, netWorth: 0
+          };
+        }
+        map[r.clientCode].totalInvested += r.invested;
+        map[r.clientCode].totalMarketValue += r.marketValue;
+        map[r.clientCode].cash += (r._cash || 0);
+      });
+      const list = Object.values(map);
+      if (list.length === 1 && singleClientCash > 0) list[0].cash = singleClientCash;
+      list.forEach(c => c.netWorth = c.totalMarketValue + c.cash);
+      return list;
+    }
+
+    function finalizeComputed(rows, clients) {
+      rows.forEach(r => {
+        r.pnl = r.marketValue - r.invested;
+        r.returnPct = r.invested > 0 ? r.pnl / r.invested : 0;
+      });
+      const cmap = {};
+      clients.forEach(c => cmap[c.code] = c);
+      rows.forEach(r => {
+        const c = cmap[r.clientCode];
+        r.weightPct = c && c.totalMarketValue > 0 ? r.marketValue / c.totalMarketValue : 0;
+      });
+    }
+
+    function computeDiff(rows, clients, snapshotRaw) {
+      const result = { holdings: [], adjustments: [], cash: [], priceMoves: [], clientDeltas: [], summary: {} };
+      if (!snapshotRaw || snapshotRaw.rows.length === 0) return result;
+      const prevRows = snapshotRaw.rows, prevClients = snapshotRaw.clients;
+      const prevMap = {}, curMap = {};
+      prevRows.forEach(r => prevMap[`${r.clientCode}|${r.symbol}`] = r);
+      rows.forEach(r => curMap[`${r.clientCode}|${r.symbol}`] = r);
+
+      Object.keys(curMap).forEach(k => {
+        const cur = curMap[k], prev = prevMap[k];
+        if (!prev && cur.shares > 0) {
+          result.holdings.push({ action: 'NEW BUY', clientCode: cur.clientCode, clientName: cur.clientName, manager: cur.manager, company: cur.company, symbol: cur.symbol, prevShares: 0, curShares: cur.shares, deltaShares: cur.shares, price: cur.currentPrice, estValue: cur.marketValue, investedDelta: cur.invested, marketValueDelta: cur.marketValue });
+        } else if (prev) {
+          if (cur.shares > prev.shares) {
+            result.holdings.push({ action: 'BUY MORE', clientCode: cur.clientCode, clientName: cur.clientName, manager: cur.manager, company: cur.company, symbol: cur.symbol, prevShares: prev.shares, curShares: cur.shares, deltaShares: cur.shares - prev.shares, price: cur.currentPrice, estValue: (cur.shares - prev.shares) * cur.currentPrice, investedDelta: cur.invested - prev.invested, marketValueDelta: cur.marketValue - prev.marketValue });
+          } else if (cur.shares < prev.shares) {
+            const action = cur.shares === 0 ? 'SOLD ALL' : 'SELL';
+            result.holdings.push({ action, clientCode: cur.clientCode, clientName: cur.clientName, manager: cur.manager, company: cur.company, symbol: cur.symbol, prevShares: prev.shares, curShares: cur.shares, deltaShares: cur.shares - prev.shares, price: cur.currentPrice, estValue: Math.abs(cur.shares - prev.shares) * cur.currentPrice, investedDelta: cur.invested - prev.invested, marketValueDelta: cur.marketValue - prev.marketValue });
+          }
+          if (prev.currentPrice > 0 && cur.currentPrice > 0) {
+            const pct = (cur.currentPrice - prev.currentPrice) / prev.currentPrice;
+            if (Math.abs(pct) >= 0.02) {
+              result.priceMoves.push({ direction: pct > 0 ? 'UP' : 'DOWN', clientCode: cur.clientCode, clientName: cur.clientName, company: cur.company, symbol: cur.symbol, prevPrice: prev.currentPrice, curPrice: cur.currentPrice, priceDelta: cur.currentPrice - prev.currentPrice, priceDeltaPct: pct, valueImpact: cur.shares * (cur.currentPrice - prev.currentPrice) });
+            }
+          }
+        }
+      });
+
+      const prevClientMap = {};
+      prevClients.forEach(c => prevClientMap[c.code] = c);
+      let netWorthDelta = 0, netMarketValueDelta = 0, netCashDelta = 0;
+      clients.forEach(c => {
+        const p = prevClientMap[c.code];
+        if (!p) {
+          result.clientDeltas.push({ status: 'NEW CLIENT', code: c.code, name: c.name, investedDelta: c.totalInvested, marketValueDelta: c.totalMarketValue, cashDelta: c.cash, netWorthDelta: c.netWorth });
+          netWorthDelta += c.netWorth; netMarketValueDelta += c.totalMarketValue; netCashDelta += c.cash;
+        } else {
+          const mvD = c.totalMarketValue - p.totalMarketValue, cashD = c.cash - p.cash, nwD = c.netWorth - p.netWorth;
+          if (Math.abs(mvD) > 0.01 || Math.abs(cashD) > 0.01 || Math.abs(c.totalInvested - p.totalInvested) > 0.01) {
+            result.clientDeltas.push({ status: 'UPDATED', code: c.code, name: c.name, investedDelta: c.totalInvested - p.totalInvested, marketValueDelta: mvD, cashDelta: cashD, netWorthDelta: nwD });
+          }
+          if (Math.abs(cashD) > 0.01) result.cash.push({ code: c.code, name: c.name, manager: c.manager, prevCash: p.cash, curCash: c.cash, delta: cashD });
+          netWorthDelta += nwD; netMarketValueDelta += mvD; netCashDelta += cashD;
+        }
+      });
+
+      result.summary = {
+        totalTradeEvents: result.holdings.length, totalAdjustmentEvents: result.adjustments.length,
+        totalPriceMovers: result.priceMoves.length, totalCashEvents: result.cash.length,
+        netWorthDelta, netMarketValueDelta, netCashDelta
+      };
+      return result;
+    }
+
+    async function loadFromExcel() {
+      setSyncState('syncing', 'Syncing');
+      renderFormatError('');
+      try {
+        await Excel.run(async (context) => {
+          const sheets = context.workbook.worksheets;
+          sheets.load('items/name');
+          await context.sync();
+
+          const names = sheets.items.map(s => s.name);
+          const mainName = names.find(n => n.toLowerCase() === 'sheet1') || names[0];
+          const mainSheet = sheets.getItem(mainName);
+          const used = mainSheet.getUsedRangeOrNullObject(true);
+          used.load('values,text');
+          await context.sync();
+
+          let values = [], texts = [];
+          if (!used.isNullObject) {
+            values = used.values; texts = used.text;
+          }
+
+          const parsed = parseWorkbookData(values, texts);
+          allRows = parsed.rows;
+          if (!allRows.length) throw new Error(`No holdings found on '${mainName}'. Expected headers like Company Name / Shares Held.`);
+          allClients = buildClientsFromRows(allRows, parsed.singleClientCash);
+          finalizeComputed(allRows, allClients);
+
+          // Read Previous_Snapshot if present
+          previousSnapshotRaw = null;
+          currentSnapshotMeta = null;
+          if (names.includes('Previous_Snapshot')) {
+            const snapSheet = sheets.getItem('Previous_Snapshot');
+            const snapUsed = snapSheet.getUsedRangeOrNullObject(true);
+            snapUsed.load('values');
+            await context.sync();
+            if (!snapUsed.isNullObject && snapUsed.values.length >= 3) {
+              const sv = snapUsed.values;
+              const savedAt = String(sv[0][0] || '').replace('Saved: ', '');
+              const snapRows = [];
+              for (let r = 2; r < sv.length; r++) {
+                const v = sv[r];
+                if (!v[0]) continue;
+                snapRows.push({
+                  clientCode: String(v[0]), clientName: String(v[1]), manager: String(v[2]), city: String(v[3]),
+                  riskProfile: String(v[4]), company: String(v[5]), symbol: String(v[6]), sector: String(v[7]),
+                  shares: parseNum(v[8]), buyDate: String(v[9] || ''), avgBuyPrice: parseNum(v[10]),
+                  brokerage: parseNum(v[11]), invested: parseNum(v[12]), currentPrice: parseNum(v[13]),
+                  marketValue: parseNum(v[14]), pnl: parseNum(v[15]), returnPct: parseNum(v[16]),
+                  weightPct: parseNum(v[17]), broker: String(v[18] || ''), _cash: parseNum(v[19] || 0)
+                });
+              }
+              const snapClients = buildClientsFromRows(snapRows, 0);
+              finalizeComputed(snapRows, snapClients);
+              previousSnapshotRaw = { rows: snapRows, clients: snapClients };
+              currentSnapshotMeta = { savedAt, clientCount: snapClients.length, holdingCount: snapRows.length };
+            }
+          }
+
+          currentChanges = computeDiff(allRows, allClients, previousSnapshotRaw);
+          renderWarnings(parsed.warnings);
+
+          // Populate multi-select filter options
+          msManager.setOptions(buildOptions(allRows, r => r.manager));
+          msClient.setOptions(buildOptions(allRows, r => r.clientCode, c => c.code, allClients.map(c => ({ value: c.code, label: c.name ? `${c.code} — ${c.name}` : c.code, count: allRows.filter(r => r.clientCode === c.code).length }))));
+          msSector.setOptions(buildOptions(allRows, r => r.sector));
+          msCity.setOptions(buildOptions(allRows, r => r.city));
+          msRisk.setOptions(buildOptions(allRows, r => r.riskProfile));
+          msRbClient.setOptions(buildClientOptions());
+          msBkClient.setOptions(buildClientOptions());
+
+          const symbols = [...new Set(allRows.map(r => r.symbol).filter(Boolean))].sort();
+          fillSelect('rbSymbol', symbols, null);
+          fillSelect('bkSymbol', symbols, null);
+
+          document.getElementById('headerSubtitle').textContent = `Connected to Excel • ${mainName} • ${allRows.length} holdings • ${allClients.length} client(s)`;
+          applyFilters();
+          renderRebalance();
+          renderChanges(currentSnapshotMeta);
+        });
+        setSyncState('live', 'Live sync');
+      } catch (err) {
+        setSyncState('err', 'Error');
+        renderFormatError(err.message || String(err));
+        showToast('Load error: ' + (err.message || err), 'error');
+      }
+    }
+
+    function buildOptions(rows, keyFn, valFn, customList) {
+      if (customList) return customList;
+      const m = {};
+      rows.forEach(r => { const k = keyFn(r); if (k) m[k] = (m[k] || 0) + 1; });
+      return Object.keys(m).map(k => ({ value: k, label: k, count: m[k] }));
+    }
+    function buildClientOptions() {
+      return allClients.map(c => ({ value: c.code, label: c.name ? `${c.code} — ${c.name}` : c.code }));
+    }
+    function fillSelect(id, values, defaultLabel) {
+      const sel = document.getElementById(id);
+      const prev = sel.value;
+      sel.innerHTML = defaultLabel === null ? '' : `<option value="">${esc(defaultLabel)}</option>`;
+      values.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    async function saveBaseline() {
+      if (!allRows.length) { showToast('No data to save.', 'warn'); return; }
+      setSyncState('syncing', 'Saving baseline');
+      try {
+        await Excel.run(async (context) => {
+          const sheets = context.workbook.worksheets;
+          sheets.load('items/name');
+          await context.sync();
+
+          // Archive changes to Change_Log if existing snapshot had diffs
+          const logName = 'Change_Log';
+          if (currentChanges && (currentChanges.holdings.length || currentChanges.cash.length || currentChanges.priceMoves.length)) {
+            let logSheet = sheets.items.find(s => s.name === logName);
+            if (!logSheet) logSheet = sheets.add(logName);
+            const used = logSheet.getUsedRangeOrNullObject(true);
+            used.load('rowCount');
+            await context.sync();
+            let startRow = 1;
+            const ts = new Date().toISOString();
+            const rowsToAppend = [];
+            if (used.isNullObject || used.rowCount === 0) {
+              rowsToAppend.push(['Timestamp','Category','Action','Client Code','Client Name','Symbol','Company','Prev','New','Delta','Est. Impact (₹)']);
+              startRow = 1;
+            } else {
+              startRow = used.rowCount + 1;
+            }
+            currentChanges.holdings.forEach(h => rowsToAppend.push([ts,'TRADE',h.action,h.clientCode,h.clientName,h.symbol,h.company,h.prevShares,h.curShares,h.deltaShares,h.estValue]));
+            currentChanges.priceMoves.forEach(m => rowsToAppend.push([ts,'PRICE_MOVE',m.direction,m.clientCode,m.clientName,m.symbol,m.company,m.prevPrice,m.curPrice,m.priceDelta,m.valueImpact]));
+            currentChanges.cash.forEach(c => rowsToAppend.push([ts,'CASH','ADJUSTED',c.code,c.name,'','',c.prevCash,c.curCash,c.delta,c.delta]));
+            if (rowsToAppend.length) {
+              logSheet.getRange(`A${startRow}:K${startRow + rowsToAppend.length - 1}`).values = rowsToAppend;
+            }
+          }
+
+          // Write Previous_Snapshot
+          let snapSheet = sheets.items.find(s => s.name === 'Previous_Snapshot');
+          if (!snapSheet) snapSheet = sheets.add('Previous_Snapshot');
+          const clearUsed = snapSheet.getUsedRangeOrNullObject(true);
+          clearUsed.load('rowCount');
+          await context.sync();
+          if (!clearUsed.isNullObject) snapSheet.getRange(`A1:T${Math.max(clearUsed.rowCount, 1)}`).clear('Contents');
+
+          const headers = ['clientCode','clientName','manager','city','riskProfile','company','symbol','sector','shares','buyDate','avgBuyPrice','brokerage','invested','currentPrice','marketValue','pnl','returnPct','weightPct','broker','cash'];
+          const matrix = [[`Saved: ${new Date().toLocaleString('en-IN')}`], headers];
+          allRows.forEach(r => {
+            const c = allClients.find(x => x.code === r.clientCode);
+            matrix.push([r.clientCode,r.clientName,r.manager,r.city,r.riskProfile,r.company,r.symbol,r.sector,r.shares,r.buyDate,r.avgBuyPrice,r.brokerage,r.invested,r.currentPrice,r.marketValue,r.pnl,r.returnPct,r.weightPct,r.broker,c ? c.cash : 0]);
+          });
+          snapSheet.getRange(`A1:T${matrix.length}`).values = matrix;
+          await context.sync();
+        });
+        showToast('Today saved as baseline.', 'success');
+        await loadFromExcel();
+      } catch (err) {
+        setSyncState('err', 'Error');
+        showToast('Save baseline failed: ' + (err.message || err), 'error');
+      }
+    }
+
+    async function loadChangeLog() {
+      try {
+        await Excel.run(async (context) => {
+          const ws = context.workbook.worksheets.getItemOrNullObject('Change_Log');
+          ws.load('name');
+          await context.sync();
+          const wrap = document.getElementById('logTableWrap'), body = document.getElementById('logBody');
+          if (ws.isNullObject) { showToast('No Change_Log sheet yet.', 'warn'); return; }
+          const used = ws.getUsedRangeOrNullObject(true);
+          used.load('values');
+          await context.sync();
+          if (used.isNullObject || used.values.length <= 1) {
+            wrap.classList.remove('hidden');
+            body.innerHTML = '<tr><td colspan="11" class="loading-state">No archived changes yet.</td></tr>';
+            return;
+          }
+          const rows = used.values.slice(1).slice(-100).reverse();
+          wrap.classList.remove('hidden');
+          body.innerHTML = rows.map(v => `<tr>
+            <td>${esc(v[0])}</td><td><span class="pill hold">${esc(v[1])}</span></td><td>${esc(v[2])}</td>
+            <td><b>${esc(v[3])}</b></td><td>${esc(v[4])}</td><td>${esc(v[5])}</td><td>${esc(v[6])}</td>
+            <td class="num">${esc(v[7])}</td><td class="num">${esc(v[8])}</td><td class="num">${esc(v[9])}</td>
+            <td class="num">${fmtINR(parseNum(v[10]))}</td></tr>`).join('');
+          document.getElementById('logBadge').textContent = `${rows.length} entries`;
+          document.getElementById('logBadge').className = 'muted';
+        });
+      } catch (err) { showToast('History load error: ' + err.message, 'error'); }
+    }
+
+    /* EXPORTS */
+    function exportOverviewCSV() {
+      if (overviewView === 'clients') {
+        downloadCSV('client_summary.csv',
+          ['Client Code','Client Name','Manager','City','Stocks','Invested','Market Value','Cash','Net Worth','Cash %','Net P&L','Return %','Top Holding'],
+          currentClientSummaries.map(c => [c.code,c.name,c.manager,c.city,c.holdingsCount,c.invested,c.marketValue,c.cash,c.netWorth,c.cashPct,c.pnl,c.returnPct,c.topHolding]));
+      } else {
+        const sorted = sortArray(filteredRows, holdingSort);
+        downloadCSV('holdings.csv',
+          ['Client Code','Client Name','Manager','City','Company','Symbol','Sector','Shares','Buy Date','Avg Buy','Invested','Current Price','Market Value','Net P&L','Return %','Weight %','Broker'],
+          sorted.map(r => [r.clientCode,r.clientName,r.manager,r.city,r.company,r.symbol,r.sector,r.shares,r.buyDate,r.avgBuyPrice,r.invested,r.currentPrice,r.marketValue,r.pnl,r.returnPct,r.weightPct,r.broker]));
+      }
+    }
+    function exportRbCSV() {
+      if (!currentRbRows.length) { showToast('No rows to export.', 'warn'); return; }
+      downloadCSV('rebalance_plan.csv',
+        ['Client Code','Client Name','Manager','Action','Shares Held','Exec Price','Current Holding','Base Total','Curr %','Gap %','Exact Target Delta','Shares Delta','Order Value','Charges','New %','Cash','Cash After','Cash Status'],
+        currentRbRows.map(r => [r.code,r.name,r.manager,r.status,r.curShares,r.execPrice,r.curHolding,r.baseTotal,r.curPct,r.gapPct,r.exactDeltaAmt,r.sharesDelta,r.orderVal,r.estCharges,r.newPct,r.cash,r.cashAfter,r.isShort ? 'SHORT' : (r.sharesDelta < 0 ? 'FREED' : r.sharesDelta > 0 ? 'SUFFICIENT' : '—')]));
+    }
+    function exportBulkCSV() {
+      if (!currentBulkResult || !currentBulkResult.plan.length) { showToast('Run Calculate Split Plan first.', 'warn'); return; }
+      downloadCSV('bulk_plan.csv',
+        ['Client Code','Client Name','Manager','Status','Curr Shares','Desired','Final Shares','Order Value','Charges','New Shares','New %','Cash Before','Cash After'],
+        currentBulkResult.plan.map(p => [p.clientCode,p.clientName,p.manager,p.capReason,p.currentShares,p.desiredShares,p.finalShares,p.finalAmount,p.estCharges,p.newShares,p.newWeightPct,p.cash,p.cashAfter]));
+    }
+    function exportDiffCSV() {
+      const rows = [];
+      (currentChanges.holdings || []).forEach(h => rows.push(['TRADE',h.action,h.clientCode,h.clientName,h.manager,h.company,h.symbol,h.prevShares,h.curShares,h.deltaShares,h.price,h.estValue,h.investedDelta,h.marketValueDelta]));
+      (currentChanges.priceMoves || []).forEach(m => rows.push(['PRICE_MOVE',m.direction,m.clientCode,m.clientName,'',m.company,m.symbol,m.prevPrice,m.curPrice,m.priceDelta,m.priceDeltaPct,m.valueImpact,'','']));
+      (currentChanges.cash || []).forEach(c => rows.push(['CASH',c.delta > 0 ? 'INCREASED' : 'DECREASED',c.code,c.name,c.manager,'','','',c.prevCash,c.curCash,c.curCash - c.prevCash,c.delta,'','']));
+      downloadCSV('daily_changes.csv',
+        ['Category','Action','Client Code','Client Name','Manager','Company','Symbol','Prev','New','Delta','Price/Pct','Est. Value/Impact','Invested Delta','MV Delta'], rows);
+    }
+
+    /* UI EVENTS */
+    function bindEvents() {
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchMainTab(b.dataset.tab)));
+      document.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-subtab]').forEach(x => x.classList.toggle('active', x === b));
+        document.getElementById('subpanel-target').classList.toggle('hidden', b.dataset.subtab !== 'target');
+        document.getElementById('subpanel-bulk').classList.toggle('hidden', b.dataset.subtab !== 'bulk');
+      }));
+      document.querySelectorAll('[data-ovview]').forEach(b => b.addEventListener('click', () => {
+        overviewView = b.dataset.ovview;
+        document.querySelectorAll('[data-ovview]').forEach(x => x.classList.toggle('active', x === b));
+        document.getElementById('ovHoldingsWrap').classList.toggle('hidden', overviewView !== 'holdings');
+        document.getElementById('ovClientsWrap').classList.toggle('hidden', overviewView !== 'clients');
+        renderOverview();
+      }));
+      document.querySelectorAll('[data-chartmode]').forEach(b => b.addEventListener('click', () => {
+        chartMode = b.dataset.chartmode;
+        document.querySelectorAll('[data-chartmode]').forEach(x => x.classList.toggle('active', x === b));
+        renderOverview();
+      }));
+
+      // Filters
+      ['fSearch','fStart','fEnd'].forEach(id => document.getElementById(id).addEventListener('input', applyFilters));
+      document.getElementById('btnReset').addEventListener('click', resetOverviewFilters);
+      document.getElementById('btnExportOverview').addEventListener('click', exportOverviewCSV);
+
+      // Pagination
+      document.getElementById('pageSizeSel').addEventListener('change', e => { pageSize = +e.target.value; currentPage = 1; renderOverview(); });
+      document.getElementById('btnPrev').addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderOverview(); } });
+      document.getElementById('btnNext').addEventListener('click', () => { currentPage++; renderOverview(); });
+
+      // Sorting
+      document.querySelectorAll('#ovHoldingsTable th.sortable').forEach(th => th.addEventListener('click', () => {
+        const k = th.dataset.sort;
+        holdingSort = { key: k, dir: holdingSort.key === k ? -holdingSort.dir : 1 };
+        renderOverview();
+      }));
+      document.querySelectorAll('#ovClientsTable th.sortable').forEach(th => th.addEventListener('click', () => {
+        const k = th.dataset.csort;
+        clientSort = { key: k, dir: clientSort.key === k ? -clientSort.dir : 1 };
+        renderOverview();
+      }));
+      document.querySelectorAll('#rbTable th.sortable').forEach(th => th.addEventListener('click', () => {
+        const k = th.dataset.rbsort;
+        rbSort = { key: k, dir: rbSort.key === k ? -rbSort.dir : 1 };
+        renderRebalance();
+      }));
+
+      // Rebalancer controls
+      ['rbSymbol','rbBasis','rbRound','rbPrice','rbFee','rbAction'].forEach(id => document.getElementById(id).addEventListener('input', renderRebalance));
+      document.getElementById('rbTarget').addEventListener('input', renderRebalance);
+      document.querySelectorAll('#rbPresets .preset-btn').forEach(b => b.addEventListener('click', () => {
+        document.getElementById('rbTarget').value = b.dataset.pct; renderRebalance();
+      }));
+      document.getElementById('btnExportRb').addEventListener('click', exportRbCSV);
+      document.getElementById('btnResetRb').addEventListener('click', () => {
+        document.getElementById('rbTarget').value = 10; document.getElementById('rbBasis').value = 'market';
+        document.getElementById('rbRound').value = 'floor'; document.getElementById('rbPrice').value = '';
+        document.getElementById('rbFee').value = 0; document.getElementById('rbAction').value = '';
+        msRbClient.reset(); renderRebalance();
+      });
+
+      // Bulk controls
+      ['bkAction','bkMode','bkSymbol','bkQty','bkSplit','bkMaxPct','bkPrice','bkFee','bkRedist'].forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', markBulkStale);
+        el.addEventListener('change', () => { updateBulkLabels(); markBulkStale(); });
+      });
+      document.getElementById('btnRunBulk').addEventListener('click', runBulkPlan);
+      document.getElementById('btnExportBulk').addEventListener('click', exportBulkCSV);
+
+      // Daily changes
+      document.getElementById('btnSaveSnap').addEventListener('click', saveBaseline);
+      document.getElementById('btnSaveSnapOnboard').addEventListener('click', saveBaseline);
+      document.getElementById('btnExportDiff').addEventListener('click', exportDiffCSV);
+      document.getElementById('btnLoadLog').addEventListener('click', loadChangeLog);
+
+      // Header / help / refresh / auto
+      document.getElementById('btnRefresh').addEventListener('click', loadFromExcel);
+      document.getElementById('btnPrint').addEventListener('click', () => window.print());
+      document.getElementById('btnAbout').addEventListener('click', () => {
+        document.getElementById('aboutModal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      });
+      document.getElementById('btnCloseAbout').addEventListener('click', () => { document.getElementById('aboutModal').classList.add('hidden'); document.body.style.overflow = ''; });
+      document.getElementById('btnGotIt').addEventListener('click', () => { document.getElementById('aboutModal').classList.add('hidden'); document.body.style.overflow = ''; });
+      document.getElementById('aboutModal').addEventListener('click', e => { if (e.target.id === 'aboutModal') { document.getElementById('aboutModal').classList.add('hidden'); document.body.style.overflow = ''; } });
+
+      document.getElementById('autoRefresh').addEventListener('change', e => {
+        if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+        const ms = +e.target.value;
+        if (ms > 0) { autoRefreshTimer = setInterval(loadFromExcel, ms); showToast(`Auto-refresh every ${ms/60000}m`, 'success'); }
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          const m = document.getElementById('aboutModal');
+          if (!m.classList.contains('hidden')) { m.classList.add('hidden'); document.body.style.overflow = ''; }
+          else allMultiFilters.forEach(f => f.close());
+        } else if (e.key === '/' && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) {
+          e.preventDefault(); switchMainTab('overview'); document.getElementById('fSearch').focus();
+        }
+      });
+    }
+
+    // Boot Office Add-in
+    Office.onReady((info) => {
+      if (info.host === Office.HostType.Excel) {
+        bindEvents();
+        updateBulkLabels();
+        loadFromExcel();
+      } else {
+        document.getElementById('headerSubtitle').textContent = 'Open inside Microsoft Excel';
+        setSyncState('err', 'Not in Excel');
+      }
+    });
+  </script>
+</body>
+</html>
