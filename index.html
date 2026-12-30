@@ -668,7 +668,7 @@
     const fmtQty = n => Number(n||0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const parseNum = v => {
       if (typeof v === 'number') return isFinite(v) ? v : 0;
-      const s = String(v == null ? '' : v).replace(/[₹,\s]/g, '');
+      const s = String(v == null ? '' : v).replace(/[₹,%\s]/g, '');
       const n = parseFloat(s);
       return isFinite(n) ? n : 0;
     };
@@ -1470,142 +1470,424 @@
     }
 
     /* EXCEL DATA LOADING VIA OFFICE.JS */
-    function parseWorkbookData(sheetValues, sheetTexts) {
-      const rows = [], warnings = [];
-      let singleClientCash = 0;
-      if (!sheetValues || !sheetValues.length) return { rows, warnings, singleClientCash };
+    const cleanCellStr = v => String(v == null ? '' : v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    const isNumericLike = v => {
+      if (typeof v === 'number') return isFinite(v);
+      const s = cleanCellStr(v).replace(/[₹,%\s]/g, '');
+      return s !== '' && /^-?\d+(\.\d+)?$/.test(s);
+    };
+    const isExcelErrorStr = v => /^#(N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!)$/i.test(cleanCellStr(v));
 
-      let flatHeaderRow = -1;
-      for (let r = 0; r < Math.min(sheetValues.length, 30); r++) {
-        const line = sheetValues[r].map(v => String(v == null ? '' : v).trim().toLowerCase());
-        if (line.includes('client code') && (line.includes('symbol') || line.includes('nse symbol'))) { flatHeaderRow = r; break; }
-      }
+    function parseColMap(headerRow) {
+      const h = headerRow.map(x => cleanCellStr(x).toLowerCase());
+      const idx = (keys, exclude) => h.findIndex(x => x && keys.some(k => x.includes(k)) && (!exclude || !exclude.some(ex => x.includes(ex))));
+      return {
+        code: idx(['client code']),
+        name: idx(['client name']),
+        mgr: idx(['portfolio manager', 'manager']),
+        city: idx(['city']),
+        risk: idx(['risk profile', 'risk']),
+        comp: idx(['company name', 'company', 'stock name', 'scrip']),
+        sym: idx(['nse symbol', 'bse symbol', 'symbol', 'ticker']),
+        sec: idx(['sector', 'industry']),
+        sh: idx(['shares held', 'shares', 'quantity', 'qty']),
+        date: idx(['buy date', 'purchase date', 'trade date']),
+        avg: idx(['avg buy', 'average buy', 'avg price', 'buy price']),
+        brok: idx(['buy brokerage', 'brokerage']),
+        inv: idx(['invested capital', 'invested amount', 'invested']),
+        cur: idx(['current price', 'cmp', 'ltp', 'market price']),
+        mv: idx(['current market value', 'market value']),
+        curChg: idx(['current charges', 'sell charges', 'exit charges', 'other charges']),
+        broker: idx(['broker / platform', 'demat / broker', 'platform', 'broker'], ['brokerage']),
+        cash: idx(['total cash', 'available cash', 'cash balance', 'cash'])
+      };
+    }
 
-      if (flatHeaderRow >= 0) {
-        const h = sheetValues[flatHeaderRow].map(v => String(v == null ? '' : v).trim().toLowerCase());
-        const col = names => h.findIndex(x => names.some(n => x.includes(n)));
-        const cCode = col(['client code']), cName = col(['client name']), cMgr = col(['manager', 'portfolio manager']), cCity = col(['city']);
-        const cRisk = col(['risk']), cComp = col(['company name', 'company']), cSym = col(['nse symbol', 'symbol']), cSec = col(['sector']);
-        const cSh = col(['shares held', 'shares', 'qty']), cDate = col(['buy date']), cAvg = col(['avg buy', 'avg price']), cBrok = col(['brokerage']);
-        const cInv = col(['invested']), cCur = col(['current price', 'cmp']), cBroker = col(['broker']), cCash = col(['cash']);
-        for (let r = flatHeaderRow + 1; r < sheetValues.length; r++) {
-          const v = sheetValues[r], t = sheetTexts ? sheetTexts[r] : v;
-          const sym = String(v[cSym] ?? '').trim(), comp = String(v[cComp] ?? '').trim();
-          if (!sym && !comp) continue;
-          const shares = parseNum(v[cSh]), avg = parseNum(v[cAvg]), brokerage = parseNum(v[cBrok]);
-          const invested = (cInv >= 0 && v[cInv] !== '' && v[cInv] != null) ? parseNum(v[cInv]) : shares * avg + brokerage;
-          const cur = parseNum(v[cCur]);
-          const cash = cCash >= 0 ? parseNum(v[cCash]) : 0;
-          rows.push({
-            clientCode: String(v[cCode] || 'CLIENT').trim(), clientName: String(v[cName] || '').trim(),
-            manager: String(v[cMgr] || 'Unassigned').trim(), city: String(v[cCity] || '-').trim(),
-            riskProfile: String(v[cRisk] || 'Moderate').trim(), company: comp || sym, symbol: sym || comp,
-            sector: String(v[cSec] || 'Other').trim(), shares, buyDate: normalizeDate(t[cDate] ?? v[cDate]),
-            avgBuyPrice: avg, brokerage, invested, currentPrice: cur, marketValue: shares * cur,
-            pnl: 0, returnPct: 0, weightPct: 0, broker: cBroker >= 0 ? String(v[cBroker] || '').trim() : '', _cash: cash
-          });
-        }
-        return { rows, warnings, singleClientCash };
-      }
+    const META_KEY_ALIASES = {
+      'client name': 'clientName',
+      'client code': 'clientCode',
+      'portfolio manager': 'manager',
+      'manager': 'manager',
+      'city': 'city',
+      'risk profile': 'riskProfile',
+      'risk': 'riskProfile',
+      'demat / broker': 'broker',
+      'broker / platform': 'broker',
+      'broker': 'broker',
+      'account type': 'accountType',
+      'client since': 'clientSince',
+      'review date': 'reviewDate',
+      'mobile': 'mobile',
+      'email': 'email',
+      'base currency': 'baseCurrency'
+    };
 
-      // Single-client statement (like screenshot)
-      const meta = {};
-      for (let r = 0; r < Math.min(sheetValues.length, 20); r++) {
-        for (let c = 0; c < sheetValues[r].length; c++) {
-          const txt = String(sheetValues[r][c] ?? '').trim();
-          const m = txt.match(/^([^:]+):\s*(.+)$/);
-          if (m) meta[m[1].trim().toLowerCase()] = m[2].trim();
-        }
-      }
-      const clientCode = (meta['client code'] || 'CLIENT').replace(/\s+/g, '-');
-      const clientName = meta['client name'] || '';
-      const manager = meta['portfolio manager'] || 'Unassigned';
-      const city = meta['city'] || '-';
-      const riskProfile = meta['risk profile'] || 'Moderate';
-
-      let hRow = -1;
-      for (let r = 0; r < sheetValues.length; r++) {
-        const line = sheetValues[r].map(x => String(x ?? '').trim().toLowerCase());
-        if (line.some(x => x.includes('company name')) && line.some(x => x.includes('shares held') || x === 'shares')) { hRow = r; break; }
-      }
-
-      for (let r = 0; r < sheetValues.length; r++) {
-        const first = String(sheetValues[r][0] ?? '').toLowerCase();
-        if (first.includes('total cash')) {
-          for (let c = 1; c < sheetValues[r].length; c++) {
-            const n = parseNum(sheetValues[r][c]);
-            if (n > 0) { singleClientCash = n; break; }
+    function extractMetaFromRow(row, meta) {
+      let matched = false;
+      for (let c = 0; c < row.length; c++) {
+        const txt = cleanCellStr(row[c]);
+        if (!txt) continue;
+        const m = txt.match(/^([^:]{2,40}):\s*(.*)$/);
+        if (m) {
+          const rawKey = cleanCellStr(m[1]).toLowerCase();
+          const alias = META_KEY_ALIASES[rawKey] || ((rawKey.includes('broker') && !rawKey.includes('brokerage')) ? 'broker' : '');
+          if (alias) {
+            matched = true;
+            let val = cleanCellStr(m[2]);
+            if (!val && c + 1 < row.length) {
+              const nextTxt = cleanCellStr(row[c + 1]);
+              if (nextTxt && !nextTxt.includes(':')) val = nextTxt;
+            }
+            if (val && !isExcelErrorStr(val)) meta[alias] = val;
+          }
+        } else {
+          const alias = META_KEY_ALIASES[txt.toLowerCase()];
+          if (alias && c + 1 < row.length) {
+            const nextTxt = cleanCellStr(row[c + 1]);
+            if (nextTxt && !META_KEY_ALIASES[nextTxt.toLowerCase()] && !isExcelErrorStr(nextTxt)) {
+              matched = true;
+              meta[alias] = nextTxt;
+            }
           }
         }
       }
-      if (hRow < 0) return { rows: [], warnings: ['No holdings header row found in Sheet1.'], singleClientCash };
-
-      const h = sheetValues[hRow].map(x => String(x ?? '').trim().toLowerCase());
-      const idx = keys => h.findIndex(x => keys.some(k => x.includes(k)));
-      const cComp = idx(['company name']), cSym = idx(['nse symbol', 'symbol']), cSec = idx(['sector']);
-      const cSh = idx(['shares held', 'shares']), cDate = idx(['buy date']), cAvg = idx(['avg buy']);
-      const cBrok = idx(['brokerage']), cInv = idx(['invested']), cCur = idx(['current price']);
-
-      for (let r = hRow + 1; r < sheetValues.length; r++) {
-        const first = String(sheetValues[r][0] ?? '').trim();
-        if (!first || first.toUpperCase().includes('TOTAL')) break;
-        const shares = parseNum(sheetValues[r][cSh]), avg = parseNum(sheetValues[r][cAvg]), brokerage = parseNum(sheetValues[r][cBrok]);
-        const invested = (cInv >= 0 && sheetValues[r][cInv] !== '' && sheetValues[r][cInv] != null) ? parseNum(sheetValues[r][cInv]) : shares * avg + brokerage;
-        const cur = parseNum(sheetValues[r][cCur]);
-        const sym = String(sheetValues[r][cSym] ?? first).trim();
-        rows.push({
-          clientCode, clientName, manager, city, riskProfile,
-          company: first, symbol: sym, sector: String(sheetValues[r][cSec] || 'Other').trim(),
-          shares, buyDate: normalizeDate(sheetTexts ? sheetTexts[r][cDate] : sheetValues[r][cDate]),
-          avgBuyPrice: avg, brokerage, invested, currentPrice: cur, marketValue: shares * cur,
-          pnl: 0, returnPct: 0, weightPct: 0, broker: 'Sample Broking', _cash: 0
-        });
-      }
-      return { rows, warnings, singleClientCash };
+      return matched;
     }
 
-    function normalizeDate(v) {
-      if (v == null || v === '') return '';
-      if (typeof v === 'number') {
-        const d = new Date(Math.round((v - 25569) * 86400 * 1000));
-        return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    function firstNonEmptyCell(row) {
+      for (let c = 0; c < row.length; c++) {
+        const s = cleanCellStr(row[c]);
+        if (s !== '') return { idx: c, text: s };
       }
-      const s = String(v).trim();
-      // Try DD-MM-YYYY -> YYYY-MM-DD for filter compatibility
-      const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      return { idx: -1, text: '' };
+    }
+
+    function isBlockStartBanner(row) {
+      const { text } = firstNonEmptyCell(row);
+      if (!text) return false;
+      const u = text.toUpperCase();
+      return u === 'CLIENT DETAILS' ||
+        u.includes('PORTFOLIO MANAGEMENT STATEMENT') ||
+        /^CLIENT\s+\d+\b.*(STATEMENT|PORTFOLIO|DETAILS)/.test(u);
+    }
+
+    function isFlatHeaderRow(row) {
+      const line = row.map(v => cleanCellStr(v).toLowerCase());
+      const hasCode = line.some(x => x.includes('client code'));
+      const hasStock = line.some(x => x.includes('nse symbol') || x.includes('bse symbol') || x === 'symbol' || x.includes('ticker') || x.includes('company name') || x === 'company');
+      return hasCode && hasStock;
+    }
+
+    function isHoldingHeaderRow(row) {
+      const line = row.map(v => cleanCellStr(v).toLowerCase());
+      const hasNameOrSym = line.some(x => x.includes('company name') || x === 'company' || x.includes('nse symbol') || x.includes('bse symbol') || x === 'symbol' || x.includes('ticker'));
+      const hasShares = line.some(x => x.includes('shares held') || x === 'shares' || x.includes('quantity') || x === 'qty');
+      return hasNameOrSym && hasShares;
+    }
+
+    function isSummaryStopRow(row, colMap) {
+      const { text } = firstNonEmptyCell(row);
+      if (!text) return false;
+      const u = text.toUpperCase();
+      const hasSym = colMap && colMap.sym >= 0 && cleanCellStr(row[colMap.sym]) !== '';
+      if (!hasSym && (/^TOTAL(\s|$|\()/.test(u) || u.startsWith('GRAND TOTAL') || u.startsWith('SUBTOTAL'))) return true;
+      return /^(TOTAL\s+PORTFOLIO|TOTAL\s+HOLDINGS|TOTAL\s+EQUITY|TOTAL\s+VALUE|TOTAL\s+INVESTED|TOTAL\s+CASH|GRAND\s+TOTAL|SUBTOTAL|TOTAL)$/.test(u) ||
+        u.startsWith('CURRENT MARKET VALUE') ||
+        u.startsWith('NET UNREALIZED') ||
+        u.startsWith('OVERALL RETURN') ||
+        u.startsWith('NUMBER OF HOLDINGS') ||
+        u.startsWith('PORTFOLIO OVERVIEW') ||
+        u.startsWith('EDUCATIONAL SAMPLE');
+    }
+
+    function extractCashFromRow(row) {
+      const { idx, text } = firstNonEmptyCell(row);
+      if (idx < 0) return null;
+      const l = text.toLowerCase();
+      const looksLikeCashLabel = l.includes('total cash') || l.includes('available cash') || l.includes('cash balance') || /^cash(\s*\(.*\))?:?$/.test(l);
+      if (!looksLikeCashLabel) return null;
+      if (idx === 0) {
+        if (isNumericLike(row[2])) return parseNum(row[2]);
+        if (isNumericLike(row[1])) return parseNum(row[1]);
+      }
+      for (let c = idx + 1; c < row.length; c++) {
+        if (isNumericLike(row[c])) return parseNum(row[c]);
+      }
+      return null;
+    }
+
+    function rowHasHoldingData(row, colMap) {
+      const comp = colMap.comp >= 0 ? cleanCellStr(row[colMap.comp]) : '';
+      const sym = colMap.sym >= 0 ? cleanCellStr(row[colMap.sym]) : '';
+      if (!comp && !sym) return false;
+      const compU = comp.toUpperCase();
+      if (compU.startsWith('EDUCATIONAL SAMPLE') || compU.startsWith('PORTFOLIO OVERVIEW')) return false;
+      if (/^(TOTAL\s+PORTFOLIO|GRAND\s+TOTAL|SUBTOTAL|TOTAL)$/.test(compU) || (!sym && compU.startsWith('TOTAL'))) return false;
+      if (colMap.sh >= 0 && !isNumericLike(row[colMap.sh]) && !sym) return false;
+      return true;
+    }
+
+    function recordCash(clientCashMap, code, amount) {
+      if (!code || amount == null || !isFinite(amount)) return;
+      clientCashMap[code] = amount;
+    }
+
+    function parseHoldingRow(v, t, colMap, clientInfo) {
+      const comp = colMap.comp >= 0 ? cleanCellStr(v[colMap.comp]) : '';
+      const sym = colMap.sym >= 0 ? cleanCellStr(v[colMap.sym]) : '';
+      const shares = colMap.sh >= 0 ? parseNum(v[colMap.sh]) : 0;
+      const avg = colMap.avg >= 0 ? parseNum(v[colMap.avg]) : 0;
+      const brokerage = colMap.brok >= 0 ? parseNum(v[colMap.brok]) : 0;
+      const invCell = colMap.inv >= 0 ? v[colMap.inv] : null;
+      const invParsed = (colMap.inv >= 0 && invCell !== '' && invCell != null && !isExcelErrorStr(invCell)) ? parseNum(invCell) : 0;
+      const invested = invParsed !== 0 ? invParsed : (shares * avg + brokerage);
+      const cur = colMap.cur >= 0 ? parseNum(v[colMap.cur]) : 0;
+      const mvCell = colMap.mv >= 0 ? v[colMap.mv] : null;
+      const mvParsed = (colMap.mv >= 0 && mvCell !== '' && mvCell != null && !isExcelErrorStr(mvCell)) ? parseNum(mvCell) : 0;
+      const marketValue = mvParsed !== 0 ? mvParsed : (shares * cur);
+      const currentCharges = colMap.curChg >= 0 ? parseNum(v[colMap.curChg]) : 0;
+      const brokerVal = colMap.broker >= 0 ? cleanCellStr(v[colMap.broker]) : '';
+      return {
+        clientCode: clientInfo.code,
+        clientName: clientInfo.name,
+        manager: clientInfo.manager,
+        city: clientInfo.city,
+        riskProfile: clientInfo.riskProfile,
+        company: comp || sym,
+        symbol: sym || comp,
+        sector: (colMap.sec >= 0 ? cleanCellStr(v[colMap.sec]) : '') || 'Other',
+        shares,
+        buyDate: colMap.date >= 0 ? normalizeDate(v[colMap.date], t ? t[colMap.date] : undefined) : '',
+        avgBuyPrice: avg,
+        brokerage,
+        currentCharges,
+        invested,
+        currentPrice: cur,
+        marketValue,
+        pnl: 0,
+        returnPct: 0,
+        weightPct: 0,
+        broker: brokerVal || clientInfo.broker || '',
+        cash: 0,
+        priceStale: false
+      };
+    }
+
+    function parseWorkbookData(sheetValues, sheetTexts) {
+      const rows = [], warnings = [], clientCashMap = {};
+      if (!sheetValues || !sheetValues.length) {
+        warnings.push('Sheet1 is empty — no client blocks found.');
+        return { rows, clients: [], warnings };
+      }
+
+      let flatHeaderRow = -1, stackedHeaderCount = 0;
+      for (let r = 0; r < sheetValues.length; r++) {
+        const line = sheetValues[r];
+        if (!line || !line.length) continue;
+        if (r < 30 && flatHeaderRow < 0 && isFlatHeaderRow(line)) flatHeaderRow = r;
+        if (isHoldingHeaderRow(line) && !isFlatHeaderRow(line)) stackedHeaderCount++;
+      }
+
+      // Flat multi-client table (single header with Client Code + Symbol/Company)
+      if (flatHeaderRow >= 0 && stackedHeaderCount === 0) {
+        const colMap = parseColMap(sheetValues[flatHeaderRow]);
+        for (let r = flatHeaderRow + 1; r < sheetValues.length; r++) {
+          const v = sheetValues[r], t = sheetTexts ? sheetTexts[r] : null;
+          if (!v || !rowHasHoldingData(v, colMap)) continue;
+          const clientCode = (colMap.code >= 0 ? cleanCellStr(v[colMap.code]) : '') || 'CLIENT';
+          const clientInfo = {
+            code: clientCode,
+            name: colMap.name >= 0 ? cleanCellStr(v[colMap.name]) : '',
+            manager: (colMap.mgr >= 0 ? cleanCellStr(v[colMap.mgr]) : '') || 'Unassigned',
+            city: (colMap.city >= 0 ? cleanCellStr(v[colMap.city]) : '') || '-',
+            riskProfile: (colMap.risk >= 0 ? cleanCellStr(v[colMap.risk]) : '') || 'Moderate',
+            broker: ''
+          };
+          if (colMap.cash >= 0 && isNumericLike(v[colMap.cash])) {
+            const cashVal = parseNum(v[colMap.cash]);
+            if (!Object.prototype.hasOwnProperty.call(clientCashMap, clientCode) || (clientCashMap[clientCode] === 0 && cashVal !== 0)) {
+              clientCashMap[clientCode] = cashVal;
+            }
+          }
+          rows.push(parseHoldingRow(v, t, colMap, clientInfo));
+        }
+        const clients = buildClientsFromRows(rows, clientCashMap);
+        finalizeComputed(rows, clients);
+        if (!rows.length) warnings.push('Flat header found, but no holding rows were parsed.');
+        return { rows, clients, warnings };
+      }
+
+      // Stacked client block(s): supports 1 client or N (e.g. 20) stacked blocks on one sheet
+      let inHoldings = false;
+      let colMap = null;
+      let pendingMeta = {};
+      let pendingCash = null;
+      let activeClient = null;
+      let lastBlockClientCode = '';
+      let blockCount = 0;
+      let bannerCount = 0;
+      const seenClientNames = {};
+
+      const startNewBlock = (headerRow) => {
+        blockCount++;
+        colMap = parseColMap(headerRow);
+        const rawCode = cleanCellStr(pendingMeta.clientCode);
+        const code = rawCode ? rawCode.replace(/\s+/g, '-') : `CLIENT-${String(blockCount).padStart(2, '0')}`;
+        const name = cleanCellStr(pendingMeta.clientName);
+        if (!rawCode) warnings.push(`Block ${blockCount}: Missing "Client Code", assigned ${code}.`);
+        if (seenClientNames[code] && name && seenClientNames[code] !== name) {
+          warnings.push(`Duplicate Client Code "${code}" used by both ${seenClientNames[code]} and ${name}.`);
+        } else if (name) {
+          seenClientNames[code] = name;
+        }
+        activeClient = {
+          code,
+          name,
+          manager: cleanCellStr(pendingMeta.manager) || 'Unassigned',
+          city: cleanCellStr(pendingMeta.city) || '-',
+          riskProfile: cleanCellStr(pendingMeta.riskProfile) || 'Moderate',
+          broker: cleanCellStr(pendingMeta.broker) || ''
+        };
+        lastBlockClientCode = code;
+        if (pendingCash !== null) {
+          recordCash(clientCashMap, code, pendingCash);
+          pendingCash = null;
+        }
+        pendingMeta = {};
+        inHoldings = true;
+      };
+
+      for (let r = 0; r < sheetValues.length; r++) {
+        const v = sheetValues[r], t = sheetTexts ? sheetTexts[r] : null;
+        if (!v || !v.length) continue;
+
+        const cashVal = extractCashFromRow(v);
+        if (cashVal !== null) {
+          inHoldings = false;
+          if (lastBlockClientCode) recordCash(clientCashMap, lastBlockClientCode, cashVal);
+          else pendingCash = cashVal;
+          continue;
+        }
+
+        if (isHoldingHeaderRow(v) && !isFlatHeaderRow(v)) {
+          startNewBlock(v);
+          continue;
+        }
+
+        if (isBlockStartBanner(v)) {
+          const { text } = firstNonEmptyCell(v);
+          const u = text.toUpperCase();
+          if (inHoldings || u === 'CLIENT DETAILS' || u.includes('PORTFOLIO MANAGEMENT STATEMENT') || /^CLIENT\s+\d+\b/.test(u)) {
+            if (u.includes('PORTFOLIO MANAGEMENT STATEMENT') || /^CLIENT\s+\d+\b/.test(u)) bannerCount++;
+            inHoldings = false;
+            if (u !== 'CLIENT DETAILS' || !Object.keys(pendingMeta).length) pendingMeta = {};
+            pendingCash = null;
+            lastBlockClientCode = '';
+          }
+          continue;
+        }
+
+        if (inHoldings) {
+          if (isSummaryStopRow(v, colMap)) {
+            inHoldings = false;
+            continue;
+          }
+          const tempMeta = {};
+          if (extractMetaFromRow(v, tempMeta) && (colMap.sh < 0 || !isNumericLike(v[colMap.sh]))) {
+            inHoldings = false;
+            pendingMeta = tempMeta;
+            pendingCash = null;
+            lastBlockClientCode = '';
+            continue;
+          }
+          if (!rowHasHoldingData(v, colMap)) continue;
+          rows.push(parseHoldingRow(v, t, colMap, activeClient));
+        } else {
+          extractMetaFromRow(v, pendingMeta);
+        }
+      }
+
+      const clients = buildClientsFromRows(rows, clientCashMap);
+      finalizeComputed(rows, clients);
+      const foundBlocks = Math.max(blockCount, bannerCount);
+      if (foundBlocks === 0 && !rows.length) {
+        warnings.push('No client blocks found in Sheet1.');
+      } else if (!rows.length) {
+        warnings.push(`Found ${foundBlocks} client block(s), but parsed 0 holdings.`);
+      }
+      return { rows, clients, warnings };
+    }
+
+    function normalizeDate(rawVal, textVal) {
+      if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {
+        return `${rawVal.getFullYear()}-${String(rawVal.getMonth() + 1).padStart(2, '0')}-${String(rawVal.getDate()).padStart(2, '0')}`;
+      }
+      if (typeof rawVal === 'number' && isFinite(rawVal) && rawVal > 1 && rawVal < 200000) {
+        const d = new Date(Math.round((rawVal - 25569) * 86400 * 1000));
+        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      }
+      const s = cleanCellStr(textVal != null && textVal !== '' ? textVal : rawVal);
+      if (!s) return '';
+      let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+      if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+      const monthNames = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+      m = s.match(/^(\d{1,2})[-\s/]([A-Za-z]{3,})[-\s/](\d{2,4})$/);
+      if (m) {
+        const mo = monthNames[m[2].slice(0,3).toLowerCase()];
+        if (mo) {
+          const yr = m[3].length === 2 ? (Number(m[3]) >= 70 ? '19' : '20') + m[3] : m[3];
+          return `${yr}-${mo}-${m[1].padStart(2,'0')}`;
+        }
+      }
+      m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
       if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+      m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2})$/);
+      if (m) {
+        const yr = (Number(m[3]) >= 70 ? '19' : '20') + m[3];
+        const a = Number(m[1]), b = Number(m[2]);
+        const [mo, dy] = a > 12 ? [m[2], m[1]] : [m[1], m[2]];
+        return `${yr}-${mo.padStart(2,'0')}-${dy.padStart(2,'0')}`;
+      }
       return s;
     }
 
-    function buildClientsFromRows(rows, singleClientCash) {
-      const map = {};
+    function buildClientsFromRows(rows, clientCashMap) {
+      const map = {}, fallbackCash = {};
       rows.forEach(r => {
         if (!map[r.clientCode]) {
           map[r.clientCode] = {
             code: r.clientCode, name: r.clientName, manager: r.manager, city: r.city,
-            riskProfile: r.riskProfile, cash: 0, totalInvested: 0, totalMarketValue: 0, netWorth: 0
+            riskProfile: r.riskProfile, broker: r.broker || '', cash: 0,
+            totalInvested: 0, totalMarketValue: 0, netWorth: 0, holdingCount: 0
           };
         }
         map[r.clientCode].totalInvested += r.invested;
         map[r.clientCode].totalMarketValue += r.marketValue;
-        map[r.clientCode].cash += (r._cash || 0);
+        map[r.clientCode].holdingCount += 1;
+        const rowCash = r._cash != null ? r._cash : r.cash;
+        if (rowCash != null && (!Object.prototype.hasOwnProperty.call(fallbackCash, r.clientCode) || (fallbackCash[r.clientCode] === 0 && rowCash !== 0))) {
+          fallbackCash[r.clientCode] = rowCash;
+        }
       });
       const list = Object.values(map);
-      if (list.length === 1 && singleClientCash > 0) list[0].cash = singleClientCash;
-      list.forEach(c => c.netWorth = c.totalMarketValue + c.cash);
+      list.forEach(c => {
+        if (clientCashMap && Object.prototype.hasOwnProperty.call(clientCashMap, c.code)) c.cash = clientCashMap[c.code];
+        else if (Object.prototype.hasOwnProperty.call(fallbackCash, c.code)) c.cash = fallbackCash[c.code];
+        c.netWorth = c.totalMarketValue + c.cash;
+      });
       return list;
     }
 
     function finalizeComputed(rows, clients) {
-      rows.forEach(r => {
-        r.pnl = r.marketValue - r.invested;
-        r.returnPct = r.invested > 0 ? r.pnl / r.invested : 0;
-      });
       const cmap = {};
       clients.forEach(c => cmap[c.code] = c);
       rows.forEach(r => {
         const c = cmap[r.clientCode];
+        r.pnl = r.marketValue - r.invested - (r.currentCharges || 0);
+        r.returnPct = r.invested ? r.pnl / r.invested : 0;
         r.weightPct = c && c.totalMarketValue > 0 ? r.marketValue / c.totalMarketValue : 0;
+        r.cash = c ? c.cash : 0;
+        if (typeof r.priceStale !== 'boolean') r.priceStale = false;
       });
     }
 
@@ -1673,7 +1955,8 @@
           await context.sync();
 
           const names = sheets.items.map(s => s.name);
-          const mainName = names.find(n => n.toLowerCase() === 'sheet1') || names[0];
+          const dataSheets = names.filter(n => n !== 'Previous_Snapshot' && n !== 'Change_Log');
+          const mainName = names.find(n => n.toLowerCase() === 'sheet1') || dataSheets[0] || names[0];
           const mainSheet = sheets.getItem(mainName);
           const used = mainSheet.getUsedRangeOrNullObject(true);
           used.load('values,text');
@@ -1686,9 +1969,10 @@
 
           const parsed = parseWorkbookData(values, texts);
           allRows = parsed.rows;
+          allClients = parsed.clients;
+          renderWarnings(parsed.warnings);
+          console.log('Clients:', allClients.length, 'Rows:', allRows.length);
           if (!allRows.length) throw new Error(`No holdings found on '${mainName}'. Expected headers like Company Name / Shares Held.`);
-          allClients = buildClientsFromRows(allRows, parsed.singleClientCash);
-          finalizeComputed(allRows, allClients);
 
           // Read Previous_Snapshot if present
           previousSnapshotRaw = null;
@@ -1701,20 +1985,27 @@
             if (!snapUsed.isNullObject && snapUsed.values.length >= 3) {
               const sv = snapUsed.values;
               const savedAt = String(sv[0][0] || '').replace('Saved: ', '');
-              const snapRows = [];
+              const snapRows = [], snapCashMap = {};
               for (let r = 2; r < sv.length; r++) {
                 const v = sv[r];
                 if (!v[0]) continue;
+                const code = String(v[0]);
+                const cashVal = parseNum(v[19] || 0);
+                if (!Object.prototype.hasOwnProperty.call(snapCashMap, code) || (snapCashMap[code] === 0 && cashVal !== 0)) {
+                  snapCashMap[code] = cashVal;
+                }
+                const sStr = x => x == null ? '' : String(x);
                 snapRows.push({
-                  clientCode: String(v[0]), clientName: String(v[1]), manager: String(v[2]), city: String(v[3]),
-                  riskProfile: String(v[4]), company: String(v[5]), symbol: String(v[6]), sector: String(v[7]),
-                  shares: parseNum(v[8]), buyDate: String(v[9] || ''), avgBuyPrice: parseNum(v[10]),
+                  clientCode: code, clientName: sStr(v[1]), manager: sStr(v[2]), city: sStr(v[3]),
+                  riskProfile: sStr(v[4]), company: sStr(v[5]), symbol: sStr(v[6]), sector: sStr(v[7]),
+                  shares: parseNum(v[8]), buyDate: normalizeDate(v[9]), avgBuyPrice: parseNum(v[10]),
                   brokerage: parseNum(v[11]), invested: parseNum(v[12]), currentPrice: parseNum(v[13]),
                   marketValue: parseNum(v[14]), pnl: parseNum(v[15]), returnPct: parseNum(v[16]),
-                  weightPct: parseNum(v[17]), broker: String(v[18] || ''), _cash: parseNum(v[19] || 0)
+                  weightPct: parseNum(v[17]), broker: sStr(v[18]), cash: cashVal,
+                  priceStale: false, currentCharges: parseNum(v[20] || 0)
                 });
               }
-              const snapClients = buildClientsFromRows(snapRows, 0);
+              const snapClients = buildClientsFromRows(snapRows, snapCashMap);
               finalizeComputed(snapRows, snapClients);
               previousSnapshotRaw = { rows: snapRows, clients: snapClients };
               currentSnapshotMeta = { savedAt, clientCount: snapClients.length, holdingCount: snapRows.length };
@@ -1722,7 +2013,6 @@
           }
 
           currentChanges = computeDiff(allRows, allClients, previousSnapshotRaw);
-          renderWarnings(parsed.warnings);
 
           // Populate multi-select filter options
           msManager.setOptions(buildOptions(allRows, r => r.manager));
@@ -1807,18 +2097,18 @@
           const clearUsed = snapSheet.getUsedRangeOrNullObject(true);
           clearUsed.load('rowCount');
           await context.sync();
-          if (!clearUsed.isNullObject) snapSheet.getRange(`A1:T${Math.max(clearUsed.rowCount, 1)}`).clear('Contents');
+          if (!clearUsed.isNullObject) snapSheet.getRange(`A1:U${Math.max(clearUsed.rowCount, 1)}`).clear('Contents');
 
-          const headers = ['clientCode','clientName','manager','city','riskProfile','company','symbol','sector','shares','buyDate','avgBuyPrice','brokerage','invested','currentPrice','marketValue','pnl','returnPct','weightPct','broker','cash'];
+          const headers = ['clientCode','clientName','manager','city','riskProfile','company','symbol','sector','shares','buyDate','avgBuyPrice','brokerage','invested','currentPrice','marketValue','pnl','returnPct','weightPct','broker','cash','currentCharges'];
           const matrix = [[`Saved: ${new Date().toLocaleString('en-IN')}`], headers];
           allRows.forEach(r => {
             const c = allClients.find(x => x.code === r.clientCode);
-            matrix.push([r.clientCode,r.clientName,r.manager,r.city,r.riskProfile,r.company,r.symbol,r.sector,r.shares,r.buyDate,r.avgBuyPrice,r.brokerage,r.invested,r.currentPrice,r.marketValue,r.pnl,r.returnPct,r.weightPct,r.broker,c ? c.cash : 0]);
+            matrix.push([r.clientCode,r.clientName,r.manager,r.city,r.riskProfile,r.company,r.symbol,r.sector,r.shares,r.buyDate,r.avgBuyPrice,r.brokerage,r.invested,r.currentPrice,r.marketValue,r.pnl,r.returnPct,r.weightPct,r.broker,c ? c.cash : 0,r.currentCharges || 0]);
           });
-          snapSheet.getRange(`A1:T${matrix.length}`).values = matrix;
+          snapSheet.getRange(`A1:U${matrix.length}`).values = matrix;
           await context.sync();
         });
-        showToast('Today saved as baseline.', 'success');
+        showToast(`Baseline saved (${allClients.length} clients, ${allRows.length} holdings).`, 'success');
         await loadFromExcel();
       } catch (err) {
         setSyncState('err', 'Error');
