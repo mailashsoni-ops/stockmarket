@@ -249,6 +249,8 @@
         <option value="60000">Auto: 1m</option>
         <option value="300000">Auto: 5m</option>
       </select>
+      <input id="fileUploadXlsx" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+      <button id="btnUploadXlsx" type="button" class="hidden" title="Load a local .xlsx, .xls, or .csv file">Upload .xlsx</button>
       <button id="btnPrint" type="button" title="Print or save PDF">Print</button>
       <button id="btnAbout" class="about-btn" type="button" aria-haspopup="dialog" aria-controls="aboutModal">? Help</button>
       <button id="btnRefresh" class="primary" type="button">Refresh</button>
@@ -2553,6 +2555,181 @@
       };
     }
 
+    const BROWSER_XLSX_CANDIDATES = [
+      './portfolio.xlsx',
+      './Portfolio_Management_20_Clients_Filled_Sample_Data.xlsx'
+    ];
+    const LS_SNAPSHOT_KEY = 'pms_prev_snapshot_v2';
+    const LS_LOG_KEY = 'pms_change_log_v2';
+    let runtimeMode = 'excel'; // 'excel' | 'browser'
+    let browserXlsxUrl = '';
+    let browserPickedFile = null;
+    let sheetJsLoadPromise = null;
+
+    function ensureSheetJS() {
+      if (window.XLSX) return Promise.resolve(window.XLSX);
+      if (sheetJsLoadPromise) return sheetJsLoadPromise;
+      sheetJsLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+        s.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('SheetJS failed to initialize.'));
+        s.onerror = () => reject(new Error('Could not load SheetJS library from CDN (check internet connection).'));
+        document.head.appendChild(s);
+      });
+      return sheetJsLoadPromise;
+    }
+
+    function readBrowserSnapshot() {
+      try {
+        const raw = localStorage.getItem(LS_SNAPSHOT_KEY);
+        if (!raw) return null;
+        const vals = JSON.parse(raw);
+        return Array.isArray(vals) ? readPreviousSnapshotFromValues(vals) : null;
+      } catch (_) { return null; }
+    }
+
+    function readBrowserLog() {
+      try {
+        const raw = localStorage.getItem(LS_LOG_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+
+    function extractSheetMatrices(ws, XLSX) {
+      if (!ws || !ws['!ref']) return { values: [], texts: [], rowOffset: 0 };
+      const rng = XLSX.utils.decode_range(ws['!ref']);
+      const values = [], texts = [];
+      for (let r = rng.s.r; r <= rng.e.r; r++) {
+        const vr = [], tr = [];
+        for (let c = rng.s.c; c <= rng.e.c; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[addr];
+          if (!cell || cell.v === undefined || cell.v === null) {
+            vr.push(''); tr.push('');
+          } else if (cell.t === 'e') {
+            const errTxt = cell.w || String(cell.v);
+            vr.push(errTxt); tr.push(errTxt);
+          } else {
+            vr.push(cell.v);
+            tr.push(cell.w !== undefined ? String(cell.w) : String(cell.v));
+          }
+        }
+        values.push(vr);
+        texts.push(tr);
+      }
+      return { values, texts, rowOffset: rng.s.r };
+    }
+
+    function applyParsedDashboard(parsed, mainName, sourceLabel) {
+      renderWarnings(parsed.warnings);
+      if (parsed.fatal) {
+        allRows = [];
+        allClients = [];
+        currentChanges = computeChanges(null, [], []);
+        console.log('Clients: 0 Rows: 0');
+        throw new Error(parsed.warnings[0] || `Format error: could not parse '${mainName}'.`);
+      }
+
+      allRows = parsed.rows;
+      allClients = parsed.clients;
+      console.log('Clients:', allClients.length, 'Rows:', allRows.length);
+
+      currentChanges = computeChanges(previousSnapshotRaw, allClients, allRows);
+
+      msManager.setOptions(buildOptions(allRows, r => r.manager));
+      msClient.setOptions(buildOptions(allRows, r => r.clientCode, c => c.code, allClients.map(c => ({ value: c.code, label: c.name ? `${c.code} — ${c.name}` : c.code, count: allRows.filter(r => r.clientCode === c.code).length }))));
+      msSector.setOptions(buildOptions(allRows, r => r.sector));
+      msCity.setOptions(buildOptions(allRows, r => r.city));
+      msRisk.setOptions(buildOptions(allRows, r => r.riskProfile));
+      msRbClient.setOptions(buildClientOptions());
+      msBkClient.setOptions(buildClientOptions());
+
+      const symbols = [...new Set(allRows.map(r => r.symbol).filter(Boolean))].sort();
+      fillSelect('rbSymbol', symbols, null);
+      fillSelect('bkSymbol', symbols, null);
+
+      document.getElementById('headerSubtitle').textContent = `${sourceLabel} • ${mainName} • ${allRows.length} holdings • ${allClients.length} client(s)`;
+      applyFilters();
+      renderRebalance();
+      renderChanges(currentSnapshotMeta);
+    }
+
+    async function loadWorkbookBufferInBrowser(arrayBuffer, fileLabel) {
+      const XLSX = await ensureSheetJS();
+      const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false, cellText: true, cellFormula: false });
+      const names = wb.SheetNames || [];
+      if (!names.length) throw new Error('The workbook has no sheets.');
+
+      // Prefer localStorage snapshot; fall back to Previous_Snapshot sheet inside the .xlsx if present
+      previousSnapshotRaw = readBrowserSnapshot();
+      if (!previousSnapshotRaw && names.includes(SNAPSHOT_SHEET)) {
+        const snapMat = extractSheetMatrices(wb.Sheets[SNAPSHOT_SHEET], XLSX);
+        previousSnapshotRaw = readPreviousSnapshotFromValues(snapMat.values);
+      }
+      currentSnapshotMeta = previousSnapshotRaw ? previousSnapshotRaw.snapshotMeta : null;
+
+      const dataSheets = names.filter(n => n !== SNAPSHOT_SHEET && n !== CHANGE_LOG_SHEET);
+      const mainName = names.find(n => n.toLowerCase() === 'sheet1') || dataSheets[0] || names[0];
+      const { values, texts, rowOffset } = extractSheetMatrices(wb.Sheets[mainName], XLSX);
+      const parsed = parseWorkbookData(values, texts, previousSnapshotRaw ? previousSnapshotRaw.prevPriceMap : null, rowOffset);
+      applyParsedDashboard(parsed, mainName, fileLabel);
+    }
+
+    async function fetchFirstAvailableXlsx() {
+      const urls = browserXlsxUrl
+        ? [browserXlsxUrl, ...BROWSER_XLSX_CANDIDATES.filter(u => u !== browserXlsxUrl)]
+        : BROWSER_XLSX_CANDIDATES;
+      for (const url of urls) {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          browserXlsxUrl = url;
+          const cleanName = url.split('/').pop();
+          return { buffer: await res.arrayBuffer(), label: cleanName };
+        }
+      }
+      return null;
+    }
+
+    async function loadFromBrowser() {
+      setSyncState('syncing', 'Syncing');
+      renderFormatError('');
+      try {
+        if (browserPickedFile) {
+          const fileObj = (typeof browserPickedFile.getFile === 'function') ? await browserPickedFile.getFile() : browserPickedFile;
+          const buf = await fileObj.arrayBuffer();
+          await loadWorkbookBufferInBrowser(buf, `File: ${fileObj.name}`);
+          setSyncState('live', 'Loaded file');
+          return;
+        }
+        if (location.protocol === 'file:') {
+          document.getElementById('headerSubtitle').textContent = 'Browser mode — click "Upload .xlsx" to load your workbook';
+          document.getElementById('tableBody').innerHTML = '<tr><td colspan="17" class="loading-state">Opened locally via <code>file://</code>. Click <b>Upload .xlsx</b> in the top-right to load your Excel file (or host on GitHub Pages with <code>portfolio.xlsx</code> next to <code>index.html</code> to auto-load).</td></tr>';
+          setSyncState('syncing', 'Pick .xlsx');
+          return;
+        }
+        const fetched = await fetchFirstAvailableXlsx();
+        if (!fetched) {
+          document.getElementById('headerSubtitle').textContent = 'Upload portfolio.xlsx next to index.html or click "Upload .xlsx"';
+          document.getElementById('tableBody').innerHTML = '<tr><td colspan="17" class="loading-state">No hosted <code>portfolio.xlsx</code> found next to <code>index.html</code>. Upload your Excel file to the same folder in GitHub (or click <b>Upload .xlsx</b> above).</td></tr>';
+          setSyncState('err', 'No .xlsx');
+          return;
+        }
+        await loadWorkbookBufferInBrowser(fetched.buffer, `Hosted: ${fetched.label}`);
+        setSyncState('live', 'Live sync');
+      } catch (err) {
+        setSyncState('err', 'Error');
+        renderFormatError(err.message || String(err));
+        showToast('Load error: ' + (err.message || err), 'error');
+      }
+    }
+
+    async function loadData() {
+      if (runtimeMode === 'browser') return loadFromBrowser();
+      return loadFromExcel();
+    }
+
     async function loadFromExcel() {
       setSyncState('syncing', 'Syncing');
       renderFormatError('');
@@ -2595,39 +2772,7 @@
 
           // 3. Parse using exact Google Apps Script block parser
           const parsed = parseWorkbookData(values, texts, previousSnapshotRaw ? previousSnapshotRaw.prevPriceMap : null, rowOffset);
-          renderWarnings(parsed.warnings);
-
-          if (parsed.fatal) {
-            allRows = [];
-            allClients = [];
-            currentChanges = computeChanges(null, [], []);
-            console.log('Clients: 0 Rows: 0');
-            throw new Error(parsed.warnings[0] || `Format error: could not parse '${mainName}'.`);
-          }
-
-          allRows = parsed.rows;
-          allClients = parsed.clients;
-          console.log('Clients:', allClients.length, 'Rows:', allRows.length);
-
-          currentChanges = computeChanges(previousSnapshotRaw, allClients, allRows);
-
-          // Populate multi-select filter options
-          msManager.setOptions(buildOptions(allRows, r => r.manager));
-          msClient.setOptions(buildOptions(allRows, r => r.clientCode, c => c.code, allClients.map(c => ({ value: c.code, label: c.name ? `${c.code} — ${c.name}` : c.code, count: allRows.filter(r => r.clientCode === c.code).length }))));
-          msSector.setOptions(buildOptions(allRows, r => r.sector));
-          msCity.setOptions(buildOptions(allRows, r => r.city));
-          msRisk.setOptions(buildOptions(allRows, r => r.riskProfile));
-          msRbClient.setOptions(buildClientOptions());
-          msBkClient.setOptions(buildClientOptions());
-
-          const symbols = [...new Set(allRows.map(r => r.symbol).filter(Boolean))].sort();
-          fillSelect('rbSymbol', symbols, null);
-          fillSelect('bkSymbol', symbols, null);
-
-          document.getElementById('headerSubtitle').textContent = `Connected to Excel • ${mainName} • ${allRows.length} holdings • ${allClients.length} client(s)`;
-          applyFilters();
-          renderRebalance();
-          renderChanges(currentSnapshotMeta);
+          applyParsedDashboard(parsed, mainName, 'Connected to Excel');
         });
         setSyncState('live', 'Live sync');
       } catch (err) {
@@ -2654,77 +2799,110 @@
       if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
     }
 
+    function buildBaselineMatrix(savedAt) {
+      const aggHoldings = aggregateCurrentHoldings(allRows);
+      const holdingList = Object.keys(aggHoldings).map(k => aggHoldings[k]);
+      const out = [
+        ['META_V2', savedAt, allClients.length, holdingList.length, '', '', '', '', '', '', '', '', '', ''],
+        ['type', 'clientCode', 'clientName', 'manager', 'symbol', 'company', 'shares', 'price', 'invested', 'marketValue', 'cash', 'avgBuyPrice', 'pnl', 'lotCount']
+      ];
+      allClients.forEach(c => {
+        out.push([
+          'CLIENT', sanitizeSheetCell(c.code), sanitizeSheetCell(c.name), sanitizeSheetCell(c.manager),
+          '', '', 0, 0, c.totalInvested, c.totalMarketValue, c.cash, 0, c.totalPnl, c.holdingsCount
+        ]);
+      });
+      holdingList.forEach(h => {
+        out.push([
+          'HOLDING', sanitizeSheetCell(h.clientCode), sanitizeSheetCell(h.clientName), sanitizeSheetCell(h.manager),
+          sanitizeSheetCell(h.symbol), sanitizeSheetCell(h.company),
+          h.shares, h.price, h.invested, h.marketValue, 0, h.avgBuyPrice, h.pnl, h.lotCount
+        ]);
+      });
+      return { out, holdingCount: holdingList.length };
+    }
+
+    function buildChangeLogRows(savedAt) {
+      const rowsToAppend = [];
+      if (!currentChanges) return rowsToAppend;
+      currentChanges.holdings.forEach(h => rowsToAppend.push([savedAt,'HOLDING',h.action,sanitizeSheetCell(h.clientCode),sanitizeSheetCell(h.clientName),sanitizeSheetCell(h.symbol),sanitizeSheetCell(h.company),h.prevShares,h.curShares,h.deltaShares,h.estValue]));
+      currentChanges.adjustments.forEach(a => rowsToAppend.push([savedAt,'ADJUSTMENT',a.action,sanitizeSheetCell(a.clientCode),sanitizeSheetCell(a.clientName),sanitizeSheetCell(a.symbol),sanitizeSheetCell(a.company),a.prevShares,a.curShares,a.deltaShares,a.investedDelta]));
+      currentChanges.cash.forEach(c => rowsToAppend.push([savedAt,'CASH',c.status || (c.delta > 0 ? 'CASH UP' : 'CASH DOWN'),sanitizeSheetCell(c.code),sanitizeSheetCell(c.name),'','',c.prevCash,c.curCash,c.delta,c.delta]));
+      return rowsToAppend;
+    }
+
+    function renderChangeLogRows(rows) {
+      const wrap = document.getElementById('logTableWrap'), body = document.getElementById('logBody');
+      wrap.classList.remove('hidden');
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="11" class="loading-state">No archived changes yet.</td></tr>';
+        document.getElementById('logBadge').textContent = '0 entries';
+        return;
+      }
+      body.innerHTML = rows.map(v => `<tr>
+        <td>${esc(v[0])}</td><td><span class="pill hold">${esc(v[1])}</span></td><td>${esc(v[2])}</td>
+        <td><b>${esc(v[3])}</b></td><td>${esc(v[4])}</td><td>${esc(v[5])}</td><td>${esc(v[6])}</td>
+        <td class="num">${esc(v[7])}</td><td class="num">${esc(v[8])}</td><td class="num">${esc(v[9])}</td>
+        <td class="num">${fmtINR(parseNum(v[10]))}</td></tr>`).join('');
+      document.getElementById('logBadge').textContent = `${rows.length} entries`;
+      document.getElementById('logBadge').className = 'muted';
+    }
+
     async function saveBaseline() {
       if (!allRows.length) { showToast('No data to save.', 'warn'); return; }
       setSyncState('syncing', 'Saving baseline');
+      const savedAt = new Date().toLocaleString('en-IN');
+      const { out, holdingCount } = buildBaselineMatrix(savedAt);
+      const logRows = buildChangeLogRows(savedAt);
       try {
-        let savedHoldingCount = 0;
+        if (runtimeMode === 'browser') {
+          if (logRows.length) {
+            const existing = readBrowserLog();
+            localStorage.setItem(LS_LOG_KEY, JSON.stringify(existing.concat(logRows).slice(-500)));
+          }
+          localStorage.setItem(LS_SNAPSHOT_KEY, JSON.stringify(out));
+          previousSnapshotRaw = readPreviousSnapshotFromValues(out);
+          currentSnapshotMeta = previousSnapshotRaw ? previousSnapshotRaw.snapshotMeta : null;
+          currentChanges = computeChanges(previousSnapshotRaw, allClients, allRows);
+          renderChanges(currentSnapshotMeta);
+          setSyncState('live', browserPickedFile ? 'Loaded file' : 'Live sync');
+          showToast(`Baseline saved locally (${allClients.length} clients, ${holdingCount} holdings).`, 'success');
+          return;
+        }
         await Excel.run(async (context) => {
           const sheets = context.workbook.worksheets;
           sheets.load('items/name');
           await context.sync();
 
-          const savedAt = new Date().toLocaleString('en-IN');
-
-          // Archive changes to Change_Log (HOLDING, ADJUSTMENT, CASH — exact Code.gs schema)
-          if (currentChanges && (currentChanges.holdings.length || currentChanges.adjustments.length || currentChanges.cash.length)) {
+          if (logRows.length) {
             let logSheet = sheets.items.find(s => s.name === CHANGE_LOG_SHEET);
             if (!logSheet) logSheet = sheets.add(CHANGE_LOG_SHEET);
             const used = logSheet.getUsedRangeOrNullObject(true);
             used.load('rowCount');
             await context.sync();
             let startRow = 1;
-            const rowsToAppend = [];
+            const rowsToWrite = [];
             if (used.isNullObject || used.rowCount === 0) {
-              rowsToAppend.push(['Timestamp','Category','Action','Client Code','Client Name','Symbol','Company','Prev Value','New Value','Delta','Est. Impact (₹)']);
-              startRow = 1;
+              rowsToWrite.push(['Timestamp','Category','Action','Client Code','Client Name','Symbol','Company','Prev Value','New Value','Delta','Est. Impact (₹)']);
             } else {
               startRow = used.rowCount + 1;
             }
-            currentChanges.holdings.forEach(h => rowsToAppend.push([savedAt,'HOLDING',h.action,sanitizeSheetCell(h.clientCode),sanitizeSheetCell(h.clientName),sanitizeSheetCell(h.symbol),sanitizeSheetCell(h.company),h.prevShares,h.curShares,h.deltaShares,h.estValue]));
-            currentChanges.adjustments.forEach(a => rowsToAppend.push([savedAt,'ADJUSTMENT',a.action,sanitizeSheetCell(a.clientCode),sanitizeSheetCell(a.clientName),sanitizeSheetCell(a.symbol),sanitizeSheetCell(a.company),a.prevShares,a.curShares,a.deltaShares,a.investedDelta]));
-            currentChanges.cash.forEach(c => rowsToAppend.push([savedAt,'CASH',c.status || (c.delta > 0 ? 'CASH UP' : 'CASH DOWN'),sanitizeSheetCell(c.code),sanitizeSheetCell(c.name),'','',c.prevCash,c.curCash,c.delta,c.delta]));
-            if (rowsToAppend.length) {
-              logSheet.getRange(`A${startRow}:K${startRow + rowsToAppend.length - 1}`).values = rowsToAppend;
-            }
+            logRows.forEach(r => rowsToWrite.push(r));
+            logSheet.getRange(`A${startRow}:K${startRow + rowsToWrite.length - 1}`).values = rowsToWrite;
           }
 
-          // Write Previous_Snapshot in exact Google Apps Script META_V2 format
           let snapSheet = sheets.items.find(s => s.name === SNAPSHOT_SHEET);
           if (!snapSheet) snapSheet = sheets.add(SNAPSHOT_SHEET);
           const clearUsed = snapSheet.getUsedRangeOrNullObject(true);
           clearUsed.load('rowCount,columnCount');
           await context.sync();
           if (!clearUsed.isNullObject) {
-            const endRow = Math.max(clearUsed.rowCount, 1);
-            snapSheet.getRange(`A1:U${endRow}`).clear('Contents');
+            snapSheet.getRange(`A1:U${Math.max(clearUsed.rowCount, 1)}`).clear('Contents');
           }
-
-          const aggHoldings = aggregateCurrentHoldings(allRows);
-          const holdingList = Object.keys(aggHoldings).map(k => aggHoldings[k]);
-          savedHoldingCount = holdingList.length;
-
-          const out = [
-            ['META_V2', savedAt, allClients.length, holdingList.length, '', '', '', '', '', '', '', '', '', ''],
-            ['type', 'clientCode', 'clientName', 'manager', 'symbol', 'company', 'shares', 'price', 'invested', 'marketValue', 'cash', 'avgBuyPrice', 'pnl', 'lotCount']
-          ];
-          allClients.forEach(c => {
-            out.push([
-              'CLIENT', sanitizeSheetCell(c.code), sanitizeSheetCell(c.name), sanitizeSheetCell(c.manager),
-              '', '', 0, 0, c.totalInvested, c.totalMarketValue, c.cash, 0, c.totalPnl, c.holdingsCount
-            ]);
-          });
-          holdingList.forEach(h => {
-            out.push([
-              'HOLDING', sanitizeSheetCell(h.clientCode), sanitizeSheetCell(h.clientName), sanitizeSheetCell(h.manager),
-              sanitizeSheetCell(h.symbol), sanitizeSheetCell(h.company),
-              h.shares, h.price, h.invested, h.marketValue, 0, h.avgBuyPrice, h.pnl, h.lotCount
-            ]);
-          });
           snapSheet.getRange(`A1:N${out.length}`).values = out;
           await context.sync();
         });
-        showToast(`Baseline saved (${allClients.length} clients, ${savedHoldingCount} holdings).`, 'success');
+        showToast(`Baseline saved (${allClients.length} clients, ${holdingCount} holdings).`, 'success');
         await loadFromExcel();
       } catch (err) {
         setSyncState('err', 'Error');
@@ -2733,30 +2911,22 @@
     }
 
     async function loadChangeLog() {
+      if (runtimeMode === 'browser') {
+        const rows = readBrowserLog().slice(-100).reverse();
+        renderChangeLogRows(rows);
+        return;
+      }
       try {
         await Excel.run(async (context) => {
-          const ws = context.workbook.worksheets.getItemOrNullObject('Change_Log');
+          const ws = context.workbook.worksheets.getItemOrNullObject(CHANGE_LOG_SHEET);
           ws.load('name');
           await context.sync();
-          const wrap = document.getElementById('logTableWrap'), body = document.getElementById('logBody');
           if (ws.isNullObject) { showToast('No Change_Log sheet yet.', 'warn'); return; }
           const used = ws.getUsedRangeOrNullObject(true);
           used.load('values');
           await context.sync();
-          if (used.isNullObject || used.values.length <= 1) {
-            wrap.classList.remove('hidden');
-            body.innerHTML = '<tr><td colspan="11" class="loading-state">No archived changes yet.</td></tr>';
-            return;
-          }
-          const rows = used.values.slice(1).slice(-100).reverse();
-          wrap.classList.remove('hidden');
-          body.innerHTML = rows.map(v => `<tr>
-            <td>${esc(v[0])}</td><td><span class="pill hold">${esc(v[1])}</span></td><td>${esc(v[2])}</td>
-            <td><b>${esc(v[3])}</b></td><td>${esc(v[4])}</td><td>${esc(v[5])}</td><td>${esc(v[6])}</td>
-            <td class="num">${esc(v[7])}</td><td class="num">${esc(v[8])}</td><td class="num">${esc(v[9])}</td>
-            <td class="num">${fmtINR(parseNum(v[10]))}</td></tr>`).join('');
-          document.getElementById('logBadge').textContent = `${rows.length} entries`;
-          document.getElementById('logBadge').className = 'muted';
+          const rows = (!used.isNullObject && used.values.length > 1) ? used.values.slice(1).slice(-100).reverse() : [];
+          renderChangeLogRows(rows);
         });
       } catch (err) { showToast('History load error: ' + err.message, 'error'); }
     }
@@ -2873,8 +3043,30 @@
       document.getElementById('btnExportDiff').addEventListener('click', exportDiffCSV);
       document.getElementById('btnLoadLog').addEventListener('click', loadChangeLog);
 
-      // Header / help / refresh / auto
-      document.getElementById('btnRefresh').addEventListener('click', loadFromExcel);
+      // Header / help / refresh / auto / browser file upload
+      document.getElementById('btnRefresh').addEventListener('click', loadData);
+      document.getElementById('btnUploadXlsx').addEventListener('click', async () => {
+        if (window.showOpenFilePicker) {
+          try {
+            const [handle] = await window.showOpenFilePicker({
+              types: [{ description: 'Excel / CSV', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'application/vnd.ms-excel': ['.xls'], 'text/csv': ['.csv'] } }]
+            });
+            browserPickedFile = handle;
+            await loadFromBrowser();
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        document.getElementById('fileUploadXlsx').click();
+      });
+      document.getElementById('fileUploadXlsx').addEventListener('change', async e => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        browserPickedFile = f;
+        await loadFromBrowser();
+        e.target.value = '';
+      });
       document.getElementById('btnPrint').addEventListener('click', () => window.print());
       document.getElementById('btnAbout').addEventListener('click', () => {
         document.getElementById('aboutModal').classList.remove('hidden');
@@ -2888,7 +3080,7 @@
         if (autoRefreshTimer) clearInterval(autoRefreshTimer);
         autoRefreshTimer = null;
         const ms = +e.target.value;
-        if (ms > 0) { autoRefreshTimer = setInterval(loadFromExcel, ms); showToast(`Auto-refresh every ${ms/60000}m`, 'success'); }
+        if (ms > 0) { autoRefreshTimer = setInterval(loadData, ms); showToast(`Auto-refresh every ${ms/60000}m`, 'success'); }
       });
 
       document.addEventListener('keydown', e => {
@@ -2902,17 +3094,29 @@
       });
     }
 
-    // Boot Office Add-in
-    Office.onReady((info) => {
-      if (info.host === Office.HostType.Excel) {
-        bindEvents();
-        updateBulkLabels();
-        loadFromExcel();
-      } else {
-        document.getElementById('headerSubtitle').textContent = 'Open inside Microsoft Excel';
-        setSyncState('err', 'Not in Excel');
+    // Boot dual-mode: Excel Task Pane (Office.js) OR Standalone Browser (auto-loads hosted .xlsx + Upload .xlsx)
+    let appBooted = false;
+    function bootApp(mode) {
+      if (appBooted) return;
+      appBooted = true;
+      runtimeMode = mode;
+      bindEvents();
+      updateBulkLabels();
+      if (mode === 'browser') {
+        document.getElementById('btnUploadXlsx').classList.remove('hidden');
       }
-    });
+      loadData();
+    }
+
+    if (typeof Office !== 'undefined' && typeof Office.onReady === 'function') {
+      Office.onReady((info) => {
+        bootApp(info && info.host === Office.HostType.Excel ? 'excel' : 'browser');
+      });
+      // Fallback in case Office.js stalls outside Excel
+      setTimeout(() => bootApp('browser'), 1800);
+    } else {
+      document.addEventListener('DOMContentLoaded', () => bootApp('browser'));
+    }
   </script>
 </body>
 </html>
